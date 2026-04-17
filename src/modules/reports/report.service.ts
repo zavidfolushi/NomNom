@@ -16,6 +16,7 @@ type CompleteNutritionMeal = Meal & {
   proteinGrams: number;
   fatGrams: number;
   carbGrams: number;
+  consumedAt: Date;
 };
 
 export type ReportMeal = {
@@ -34,13 +35,19 @@ export type MealTypeGroup = {
 
 export type DayReport = {
   title: string;
+  emptyMessage: string;
   groups: MealTypeGroup[];
   totals: NutritionTotals;
 };
 
-export type SevenDayAverageReport = {
-  totals: NutritionTotals;
-};
+export type SevenDayAverageReport =
+  | {
+      hasEnoughData: false;
+    }
+  | {
+      hasEnoughData: true;
+      totals: NutritionTotals;
+    };
 
 const startOfToday = (): Date => {
   const date = new Date();
@@ -60,7 +67,8 @@ const isCompleteNutritionMeal = (meal: Meal): meal is CompleteNutritionMeal => {
     meal.estimatedCalories !== null &&
     meal.proteinGrams !== null &&
     meal.fatGrams !== null &&
-    meal.carbGrams !== null
+    meal.carbGrams !== null &&
+    meal.consumedAt !== null
   );
 };
 
@@ -113,11 +121,11 @@ const groupMealsByType = (meals: ReportMeal[]): MealTypeGroup[] => {
   }));
 };
 
-const getCompletedMealsBetween = async (
+const getCompletedNutritionMealsBetween = async (
   userId: string,
   startDate: Date,
   endDate: Date,
-): Promise<ReportMeal[]> => {
+): Promise<CompleteNutritionMeal[]> => {
   const meals = await prisma.meal.findMany({
     where: {
       userId,
@@ -132,12 +140,23 @@ const getCompletedMealsBetween = async (
     },
   });
 
-  return meals.filter(isCompleteNutritionMeal).map(toReportMeal);
+  return meals.filter(isCompleteNutritionMeal);
+};
+
+const getCompletedMealsBetween = async (
+  userId: string,
+  startDate: Date,
+  endDate: Date,
+): Promise<ReportMeal[]> => {
+  const meals = await getCompletedNutritionMealsBetween(userId, startDate, endDate);
+
+  return meals.map(toReportMeal);
 };
 
 const buildDayReport = async (
   userId: string,
   title: string,
+  emptyMessage: string,
   startDate: Date,
   endDate: Date,
 ): Promise<DayReport> => {
@@ -146,6 +165,7 @@ const buildDayReport = async (
 
   return {
     title,
+    emptyMessage,
     groups: groupMealsByType(meals),
     totals,
   };
@@ -154,13 +174,33 @@ const buildDayReport = async (
 export const getTodayReport = async (userId: string): Promise<DayReport> => {
   const startDate = startOfToday();
 
-  return buildDayReport(userId, "📅 Сьогодні", startDate, addDays(startDate, 1));
+  return buildDayReport(
+    userId,
+    "📅 Сьогодні",
+    "За сьогодні записів поки немає 🙏",
+    startDate,
+    addDays(startDate, 1),
+  );
 };
 
 export const getYesterdayReport = async (userId: string): Promise<DayReport> => {
   const today = startOfToday();
 
-  return buildDayReport(userId, "🌙 Вчора", addDays(today, -1), today);
+  return buildDayReport(
+    userId,
+    "🌙 Вчора",
+    "За вчора записів поки немає 🙏",
+    addDays(today, -1),
+    today,
+  );
+};
+
+const formatLocalDateKey = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 };
 
 export const getSevenDayAverageReport = async (
@@ -168,10 +208,22 @@ export const getSevenDayAverageReport = async (
 ): Promise<SevenDayAverageReport> => {
   const tomorrow = addDays(startOfToday(), 1);
   const startDate = addDays(tomorrow, -7);
-  const meals = await getCompletedMealsBetween(userId, startDate, tomorrow);
-  const totals = meals.reduce(addMealToTotals, emptyTotals());
+  const meals = await getCompletedNutritionMealsBetween(userId, startDate, tomorrow);
+  const uniqueDaysWithRecords = new Set(
+    meals.map((meal) => formatLocalDateKey(meal.consumedAt)),
+  );
+
+  if (uniqueDaysWithRecords.size < 5) {
+    return {
+      hasEnoughData: false,
+    };
+  }
+
+  const reportMeals = meals.map(toReportMeal);
+  const totals = reportMeals.reduce(addMealToTotals, emptyTotals());
 
   return {
+    hasEnoughData: true,
     totals: {
       calories: Math.round(totals.calories / 7),
       proteinGrams: Math.round(totals.proteinGrams / 7),

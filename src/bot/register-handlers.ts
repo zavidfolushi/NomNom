@@ -4,11 +4,17 @@ import type { BotContext } from "@/bot/create-bot.js";
 import { handleMealMetadataCallback } from "@/bot/handlers/meal-callback-handler.js";
 import { handleMenuCallback } from "@/bot/handlers/menu-callback-handler.js";
 import { handlePhoto } from "@/bot/handlers/photo-handler.js";
+import {
+  handleMenuCommand,
+  handleStopCommand,
+} from "@/bot/handlers/session-command-handler.js";
 import { handleStart } from "@/bot/handlers/start-handler.js";
 import { handleText } from "@/bot/handlers/text-handler.js";
 
 export const registerHandlers = (bot: Bot<BotContext>): void => {
   bot.command("start", handleStart);
+  bot.command("menu", handleMenuCommand);
+  bot.command("stop", handleStopCommand);
   bot.callbackQuery(/^(menu|stats):/, handleMenuCallback);
   bot.callbackQuery(/^meal_(type|day):/, handleMealMetadataCallback);
   bot.on("message:photo", handlePhoto);

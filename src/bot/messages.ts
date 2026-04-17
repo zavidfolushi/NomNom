@@ -13,13 +13,7 @@ export const MAIN_MENU_MESSAGE = "Що хочеш зробити?";
 
 export const STATS_MENU_MESSAGE = "📊 Статистика";
 
-export const SETTINGS_MESSAGE = [
-  "Налаштування",
-  "",
-  "👤 Редагувати профіль (скоро)",
-  "🔕 Нотифікації (скоро)",
-  "⬅️ Назад",
-].join("\n");
+export const SETTINGS_MESSAGE = "Налаштування будуть доступні пізніше";
 
 export const PROFILE_MESSAGE = "Профіль скоро буде доступний";
 

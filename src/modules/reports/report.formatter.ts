@@ -32,7 +32,7 @@ const formatGroup = (group: MealTypeGroup): string => {
 
 export const formatDayReport = (report: DayReport): string => {
   if (!report.groups.length) {
-    return [report.title, "", "Записів поки немає."].join("\n");
+    return [report.title, "", report.emptyMessage].join("\n");
   }
 
   return [
@@ -49,6 +49,13 @@ export const formatDayReport = (report: DayReport): string => {
 export const formatSevenDayAverageReport = (
   report: SevenDayAverageReport,
 ): string => {
+  if (!report.hasEnoughData) {
+    return [
+      "Поки що записів недостатньо для середнього за 7 днів 🙏",
+      "Повернись сюди, коли назбирається більше днів.",
+    ].join("\n");
+  }
+
   return [
     "📊 Середнє за 7 днів",
     "",
