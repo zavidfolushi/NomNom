@@ -1,7 +1,7 @@
 import { Bot, type BotError, type Context } from "grammy";
 
-import { registerHandlers } from "./register-handlers.js";
-import { logger } from "../lib/logger.js";
+import { registerHandlers } from "@/bot/register-handlers.js";
+import { logger } from "@/lib/logger.js";
 
 export type BotContext = Context;
 

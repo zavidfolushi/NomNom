@@ -1,12 +1,12 @@
 import { zodTextFormat } from "openai/helpers/zod";
 
-import { getOpenAiClient } from "../../lib/openai/client.js";
-import { logger } from "../../lib/logger.js";
-import { foodParseResultSchema } from "./food-parser.schema.js";
+import { logger } from "@/lib/logger.js";
+import { getOpenAiClient } from "@/lib/openai/client.js";
+import { foodParseResultSchema } from "@/modules/ai/food-parser.schema.js";
 import type {
   FoodParseResult,
   ParseFoodFromPhotoInput,
-} from "./food-parser.types.js";
+} from "@/modules/ai/food-parser.types.js";
 
 const FOOD_PARSER_MODEL = "gpt-4.1-mini";
 const FOOD_PARSE_FORMAT_NAME = "food_nutrition_estimate";

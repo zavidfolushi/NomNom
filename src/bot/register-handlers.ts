@@ -1,9 +1,9 @@
 import type { Bot } from "grammy";
 
-import type { BotContext } from "./create-bot.js";
-import { handlePhoto } from "./handlers/photo-handler.js";
-import { handleStart } from "./handlers/start-handler.js";
-import { handleText } from "./handlers/text-handler.js";
+import type { BotContext } from "@/bot/create-bot.js";
+import { handlePhoto } from "@/bot/handlers/photo-handler.js";
+import { handleStart } from "@/bot/handlers/start-handler.js";
+import { handleText } from "@/bot/handlers/text-handler.js";
 
 export const registerHandlers = (bot: Bot<BotContext>): void => {
   bot.command("start", handleStart);

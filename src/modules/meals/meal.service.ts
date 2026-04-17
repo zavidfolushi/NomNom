@@ -1,6 +1,6 @@
 import type { Meal } from "@prisma/client";
 
-import { prisma } from "../../lib/db/prisma.js";
+import { prisma } from "@/lib/db/prisma.js";
 
 type CreateMealInput = {
   userId: string;

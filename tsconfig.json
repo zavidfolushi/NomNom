@@ -10,6 +10,12 @@
     "module": "nodenext",
     "target": "esnext",
     "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*.js": ["./src/*.ts"],
+      "@/*": ["./src/*"]
+    },
+    "ignoreDeprecations": "6.0",
     // For nodejs:
     // "lib": ["esnext"],
     // "types": ["node"],

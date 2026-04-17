@@ -1,5 +1,5 @@
-import type { BotContext } from "../create-bot.js";
-import { logger } from "../../lib/logger.js";
+import type { BotContext } from "@/bot/create-bot.js";
+import { logger } from "@/lib/logger.js";
 
 const TELEGRAM_FILE_BASE_URL = "https://api.telegram.org/file/bot";
 

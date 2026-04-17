@@ -1,7 +1,7 @@
 import type { User } from "@prisma/client";
 
-import { prisma } from "../../lib/db/prisma.js";
-import { logger } from "../../lib/logger.js";
+import { prisma } from "@/lib/db/prisma.js";
+import { logger } from "@/lib/logger.js";
 
 export const getOrCreateUser = async (telegramId: string): Promise<User> => {
   const existingUser = await prisma.user.findUnique({

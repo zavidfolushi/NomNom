@@ -1,10 +1,13 @@
-import type { BotContext } from "../create-bot.js";
-import { AI_PROCESSING_FALLBACK_MESSAGE, USER_PROCESSING_FALLBACK_MESSAGE } from "../messages.js";
-import { formatFoodParseResult } from "../../modules/ai/food-response.formatter.js";
-import { parseFoodFromText } from "../../modules/ai/food-parser.service.js";
-import { createMeal } from "../../modules/meals/meal.service.js";
-import { getOrCreateUser } from "../../modules/users/user.service.js";
-import { logger } from "../../lib/logger.js";
+import type { BotContext } from "@/bot/create-bot.js";
+import {
+  AI_PROCESSING_FALLBACK_MESSAGE,
+  USER_PROCESSING_FALLBACK_MESSAGE,
+} from "@/bot/messages.js";
+import { logger } from "@/lib/logger.js";
+import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
+import { parseFoodFromText } from "@/modules/ai/food-parser.service.js";
+import { createMeal } from "@/modules/meals/meal.service.js";
+import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 export const handleText = async (ctx: BotContext): Promise<void> => {
   const message = ctx.message;

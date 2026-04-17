@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import type { foodParseResultSchema } from "./food-parser.schema.js";
+import type { foodParseResultSchema } from "@/modules/ai/food-parser.schema.js";
 
 export type FoodParseResult = z.infer<typeof foodParseResultSchema>;
 

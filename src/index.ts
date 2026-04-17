@@ -1,7 +1,7 @@
 import "dotenv/config";
 
-import { createBot } from "./bot/create-bot.js";
-import { logger } from "./lib/logger.js";
+import { createBot } from "@/bot/create-bot.js";
+import { logger } from "@/lib/logger.js";
 
 const getRequiredEnv = (name: string): string => {
   const value = process.env[name];

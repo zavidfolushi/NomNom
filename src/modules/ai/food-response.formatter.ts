@@ -1,4 +1,4 @@
-import type { FoodParseResult } from "./food-parser.types.js";
+import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
 
 const formatRoundedNumber = (value: number): string => {
   return Math.round(value).toString();

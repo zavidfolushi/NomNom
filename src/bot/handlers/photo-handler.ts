@@ -1,15 +1,15 @@
-import type { BotContext } from "../create-bot.js";
+import type { BotContext } from "@/bot/create-bot.js";
 import {
   AI_PROCESSING_FALLBACK_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
-} from "../messages.js";
-import { getTelegramFileUrl } from "../helpers/get-telegram-file-url.js";
-import { formatFoodParseResult } from "../../modules/ai/food-response.formatter.js";
-import { parseFoodFromPhoto } from "../../modules/ai/food-parser.service.js";
-import { createMeal } from "../../modules/meals/meal.service.js";
-import { getOrCreateUser } from "../../modules/users/user.service.js";
-import { logger } from "../../lib/logger.js";
+} from "@/bot/messages.js";
+import { getTelegramFileUrl } from "@/bot/helpers/get-telegram-file-url.js";
+import { logger } from "@/lib/logger.js";
+import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
+import { parseFoodFromPhoto } from "@/modules/ai/food-parser.service.js";
+import { createMeal } from "@/modules/meals/meal.service.js";
+import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 const replyWithPhotoFallback = async (ctx: BotContext): Promise<void> => {
   await ctx.reply(PHOTO_PROCESSING_FALLBACK_MESSAGE);
