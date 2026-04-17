@@ -5,7 +5,9 @@ import {
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
+import { deleteLoadingMessage } from "@/bot/helpers/delete-loading-message.js";
 import { getTelegramFileUrl } from "@/bot/helpers/get-telegram-file-url.js";
+import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
 import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromPhoto } from "@/modules/ai/food-parser.service.js";
@@ -14,23 +16,6 @@ import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 const replyWithPhotoFallback = async (ctx: BotContext): Promise<void> => {
   await ctx.reply(PHOTO_PROCESSING_FALLBACK_MESSAGE);
-};
-
-const deleteLoadingMessage = async (
-  ctx: BotContext,
-  chatId: number | string,
-  messageId: number,
-): Promise<void> => {
-  try {
-    await ctx.api.deleteMessage(chatId, messageId);
-  } catch (error: unknown) {
-    logger.info("Telegram loading message delete failed", {
-      event: "telegram.loading_message.delete_failed",
-      error,
-      chatId,
-      messageId,
-    });
-  }
 };
 
 const markMealAsFailed = async (mealId: string): Promise<void> => {
@@ -113,9 +98,20 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
       caption,
     });
 
-    await completeMeal(meal.id, parsedFood);
+    const completedMeal = await completeMeal(meal.id, parsedFood);
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
-    await ctx.reply(formatFoodParseResult(parsedFood));
+
+    const keyboard = buildMealMetadataKeyboard(completedMeal);
+    const replyText = formatFoodParseResult(parsedFood);
+
+    if (keyboard) {
+      await ctx.reply(replyText, {
+        reply_markup: keyboard,
+      });
+      return;
+    }
+
+    await ctx.reply(replyText);
   } catch (error: unknown) {
     if (mealId) {
       await markMealAsFailed(mealId);

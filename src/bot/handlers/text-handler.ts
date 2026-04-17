@@ -1,8 +1,11 @@
 import type { BotContext } from "@/bot/create-bot.js";
 import {
   AI_PROCESSING_FALLBACK_MESSAGE,
+  TEXT_ANALYSIS_LOADING_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
+import { deleteLoadingMessage } from "@/bot/helpers/delete-loading-message.js";
+import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
 import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromText } from "@/modules/ai/food-parser.service.js";
@@ -36,36 +39,58 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
-  const user = await getOrCreateUser(String(telegramUserId));
-  const meal = await createMeal({
-    userId: user.id,
-    fileId: null,
-    text,
-  });
-
-  logger.info("Meal saved", {
-    event: "meal.saved",
-    mealId: meal.id,
-    userId: user.id,
-    telegramUserId,
-    source: "text",
-  });
+  const loadingMessage = await ctx.reply(TEXT_ANALYSIS_LOADING_MESSAGE);
+  let mealId: string | null = null;
+  let userId: string | null = null;
 
   try {
+    const user = await getOrCreateUser(String(telegramUserId));
+    userId = user.id;
+
+    const meal = await createMeal({
+      userId: user.id,
+      fileId: null,
+      text,
+    });
+    mealId = meal.id;
+
+    logger.info("Meal saved", {
+      event: "meal.saved",
+      mealId: meal.id,
+      userId: user.id,
+      telegramUserId,
+      source: "text",
+    });
+
     const parsedFood = await parseFoodFromText(text);
-    await completeMeal(meal.id, parsedFood);
-    await ctx.reply(formatFoodParseResult(parsedFood));
+    const completedMeal = await completeMeal(meal.id, parsedFood);
+    await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
+
+    const keyboard = buildMealMetadataKeyboard(completedMeal);
+    const replyText = formatFoodParseResult(parsedFood);
+
+    if (keyboard) {
+      await ctx.reply(replyText, {
+        reply_markup: keyboard,
+      });
+      return;
+    }
+
+    await ctx.reply(replyText);
   } catch (error: unknown) {
-    await markMealAsFailed(meal.id);
+    if (mealId) {
+      await markMealAsFailed(mealId);
+    }
 
     logger.error("AI text parsing failed", {
       event: "ai.text.parsing.failed",
       error,
-      mealId: meal.id,
-      userId: user.id,
+      mealId,
+      userId,
       telegramUserId,
     });
 
+    await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
     await ctx.reply(AI_PROCESSING_FALLBACK_MESSAGE);
   }
 };

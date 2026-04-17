@@ -25,6 +25,8 @@ export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
 
 export const PHOTO_ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую фото...";
 
+export const TEXT_ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую опис...";
+
 export const USER_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
 
@@ -33,6 +35,12 @@ export const AI_PROCESSING_FALLBACK_MESSAGE =
 
 export const PHOTO_AI_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося оцінити фото 😔 Спробуй надіслати ще раз або додати короткий опис їжі.";
+
+export const MEAL_METADATA_SAVED_MESSAGE = "Збережено.";
+
+export const MEAL_METADATA_UNAVAILABLE_MESSAGE = "Не вдалося оновити цей запис.";
+
+export const MEAL_ADDED_MESSAGE = "Готово, страву додано до щоденника.";
 
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");
