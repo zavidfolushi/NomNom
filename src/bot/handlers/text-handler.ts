@@ -1,11 +1,14 @@
 import type { BotContext } from "@/bot/create-bot.js";
 import {
   AI_PROCESSING_FALLBACK_MESSAGE,
-  TEXT_ANALYSIS_LOADING_MESSAGE,
+  ANALYSIS_LOADING_MESSAGE,
+  INVALID_FOOD_INPUT_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
 import { deleteLoadingMessage } from "@/bot/helpers/delete-loading-message.js";
+import { isValidFoodText } from "@/bot/helpers/food-input-guard.js";
 import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
+import { deleteStoredHelperMessage } from "@/bot/helpers/ready-message.js";
 import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromText } from "@/modules/ai/food-parser.service.js";
@@ -39,7 +42,16 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
-  const loadingMessage = await ctx.reply(TEXT_ANALYSIS_LOADING_MESSAGE);
+  const trimmedText = text.trim();
+
+  if (!isValidFoodText(trimmedText)) {
+    await ctx.reply(INVALID_FOOD_INPUT_MESSAGE);
+    return;
+  }
+
+  await deleteStoredHelperMessage(ctx, String(telegramUserId));
+
+  const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
   let mealId: string | null = null;
   let userId: string | null = null;
 
@@ -50,7 +62,7 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     const meal = await createMeal({
       userId: user.id,
       fileId: null,
-      text,
+      text: trimmedText,
     });
     mealId = meal.id;
 
@@ -62,7 +74,7 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
       source: "text",
     });
 
-    const parsedFood = await parseFoodFromText(text);
+    const parsedFood = await parseFoodFromText(trimmedText);
     const completedMeal = await completeMeal(meal.id, parsedFood);
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
 

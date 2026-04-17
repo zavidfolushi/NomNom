@@ -1,13 +1,16 @@
 import type { BotContext } from "@/bot/create-bot.js";
 import {
+  ANALYSIS_LOADING_MESSAGE,
+  INVALID_FOOD_INPUT_MESSAGE,
   PHOTO_AI_PROCESSING_FALLBACK_MESSAGE,
-  PHOTO_ANALYSIS_LOADING_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
 import { deleteLoadingMessage } from "@/bot/helpers/delete-loading-message.js";
+import { isValidPhotoCaption } from "@/bot/helpers/food-input-guard.js";
 import { getTelegramFileUrl } from "@/bot/helpers/get-telegram-file-url.js";
 import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
+import { deleteStoredHelperMessage } from "@/bot/helpers/ready-message.js";
 import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromPhoto } from "@/modules/ai/food-parser.service.js";
@@ -52,7 +55,7 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
-  const caption = message.caption ?? "";
+  const caption = message.caption?.trim() ?? "";
   const telegramUserId = message.from?.id;
 
   if (!telegramUserId) {
@@ -68,7 +71,14 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     photoCount: photos.length,
   });
 
-  const loadingMessage = await ctx.reply(PHOTO_ANALYSIS_LOADING_MESSAGE);
+  if (!isValidPhotoCaption(caption)) {
+    await ctx.reply(INVALID_FOOD_INPUT_MESSAGE);
+    return;
+  }
+
+  await deleteStoredHelperMessage(ctx, String(telegramUserId));
+
+  const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
   let mealId: string | null = null;
   let userId: string | null = null;
 

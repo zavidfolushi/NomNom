@@ -1,11 +1,22 @@
 export const START_MESSAGE = [
-  "Привіт! Я FoodSnap.",
+  "Привіт 👋",
   "",
-  "Надішли мені фото їжі, і я прийму його для майбутнього аналізу.",
-  "Також можеш просто написати текстом, що ти зʼїв.",
+  "📸 Надішли фото або опиши що ти їв",
+  "Я порахую калорії і додам у щоденник",
   "",
-  "До фото можна додати уточнення, наприклад:",
-  "Це велика сирна піца 40 см, я зʼїв половину",
+  "• текст від 5 символів",
+  "• не починай з /",
+  "• 1 повідомлення = 1 страва",
+].join("\n");
+
+export const READY_HELPER_MESSAGE = [
+  "📸 Надішли фото або опиши що ти їв",
+  "Я порахую калорії і додам у щоденник",
+].join("\n");
+
+export const INVALID_FOOD_INPUT_MESSAGE = [
+  "Це не схоже на коректний опис їжі 🙏",
+  "Надішли фото або опиши одну страву без / на початку.",
 ].join("\n");
 
 export const TEXT_RECEIVED_MESSAGE = "Текст отримано.";
@@ -23,9 +34,7 @@ export const PHOTO_NO_CAPTION_TEXT = "Опис: немає";
 export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося обробити фото. Спробуй надіслати його ще раз.";
 
-export const PHOTO_ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую фото...";
-
-export const TEXT_ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую опис...";
+export const ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую...";
 
 export const USER_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
@@ -39,8 +48,6 @@ export const PHOTO_AI_PROCESSING_FALLBACK_MESSAGE =
 export const MEAL_METADATA_SAVED_MESSAGE = "Збережено.";
 
 export const MEAL_METADATA_UNAVAILABLE_MESSAGE = "Не вдалося оновити цей запис.";
-
-export const MEAL_ADDED_MESSAGE = "Готово, страву додано до щоденника.";
 
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");

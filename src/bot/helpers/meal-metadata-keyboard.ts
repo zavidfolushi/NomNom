@@ -20,10 +20,7 @@ const buildMealDayCallbackData = (mealId: string, mealDay: MealDay): string => {
   return `${MEAL_DAY_CALLBACK_PREFIX}:${mealId}:${mealDay}`;
 };
 
-const addMealTypeSection = (
-  keyboard: InlineKeyboard,
-  mealId: string,
-): InlineKeyboard => {
+const addMealTypeSection = (keyboard: InlineKeyboard, mealId: string): InlineKeyboard => {
   return keyboard
     .text("🍳 Сніданок", buildMealTypeCallbackData(mealId, MealType.BREAKFAST))
     .text("🍽 Обід", buildMealTypeCallbackData(mealId, MealType.LUNCH))
@@ -32,10 +29,7 @@ const addMealTypeSection = (
     .text("🍎 Перекус", buildMealTypeCallbackData(mealId, MealType.SNACK));
 };
 
-const addMealDaySection = (
-  keyboard: InlineKeyboard,
-  mealId: string,
-): InlineKeyboard => {
+const addMealDaySection = (keyboard: InlineKeyboard, mealId: string): InlineKeyboard => {
   return keyboard
     .text("✅ Сьогодні", buildMealDayCallbackData(mealId, "TODAY"))
     .text("🌙 Вчора", buildMealDayCallbackData(mealId, "YESTERDAY"));
@@ -44,26 +38,15 @@ const addMealDaySection = (
 export const buildMealMetadataKeyboard = (
   meal: MealMetadataKeyboardState,
 ): InlineKeyboard | undefined => {
-  const shouldShowMealTypeSection = meal.mealType === null;
-  const shouldShowMealDaySection = !meal.consumedDayConfirmed;
-
-  if (!shouldShowMealTypeSection && !shouldShowMealDaySection) {
-    return undefined;
-  }
-
   const keyboard = new InlineKeyboard();
 
-  if (shouldShowMealTypeSection) {
-    addMealTypeSection(keyboard, meal.id);
+  if (meal.mealType === null) {
+    return addMealTypeSection(keyboard, meal.id);
   }
 
-  if (shouldShowMealTypeSection && shouldShowMealDaySection) {
-    keyboard.row();
+  if (!meal.consumedDayConfirmed) {
+    return addMealDaySection(keyboard, meal.id);
   }
 
-  if (shouldShowMealDaySection) {
-    addMealDaySection(keyboard, meal.id);
-  }
-
-  return keyboard;
+  return undefined;
 };

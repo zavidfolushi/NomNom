@@ -8,8 +8,8 @@ import {
   MEAL_TYPE_CALLBACK_PREFIX,
   type MealDay,
 } from "@/bot/helpers/meal-metadata-keyboard.js";
+import { sendReadyHelperMessage } from "@/bot/helpers/ready-message.js";
 import {
-  MEAL_ADDED_MESSAGE,
   MEAL_METADATA_SAVED_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
 } from "@/bot/messages.js";
@@ -126,8 +126,61 @@ const updateMealMetadataKeyboard = async (
   await ctx.editMessageReplyMarkup();
 };
 
-const isMealMetadataComplete = (meal: Meal): boolean => {
-  return meal.mealType !== null && meal.consumedDayConfirmed;
+const formatMealTypeLabel = (mealType: MealType): string => {
+  switch (mealType) {
+    case MealType.BREAKFAST:
+      return "🍳 Сніданок";
+    case MealType.LUNCH:
+      return "🍽 Обід";
+    case MealType.DINNER:
+      return "🌙 Вечеря";
+    case MealType.SNACK:
+      return "🍎 Перекус";
+  }
+};
+
+const formatMealDayLabel = (day: MealDay): string => {
+  if (day === "TODAY") {
+    return "сьогодні";
+  }
+
+  return "вчора";
+};
+
+const getCallbackMessageText = (ctx: BotContext): string | null => {
+  const message = ctx.callbackQuery?.message;
+
+  if (!message || !("text" in message)) {
+    return null;
+  }
+
+  return message.text;
+};
+
+const editMealFinalConfirmation = async (
+  ctx: BotContext,
+  meal: Meal,
+  day: MealDay,
+): Promise<void> => {
+  if (!meal.mealType) {
+    await updateMealMetadataKeyboard(ctx, meal);
+    return;
+  }
+
+  const messageText = getCallbackMessageText(ctx);
+
+  if (!messageText) {
+    await ctx.editMessageReplyMarkup();
+    return;
+  }
+
+  await ctx.editMessageText(
+    [
+      messageText,
+      "",
+      `${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
+    ].join("\n"),
+  );
 };
 
 export const handleMealMetadataCallback = async (
@@ -164,12 +217,16 @@ export const handleMealMetadataCallback = async (
       return;
     }
 
-    const wasMetadataComplete = isMealMetadataComplete(meal);
     const updatedMeal = await applyMealCallbackAction(action);
-    await updateMealMetadataKeyboard(ctx, updatedMeal);
 
-    if (!wasMetadataComplete && isMealMetadataComplete(updatedMeal)) {
-      await ctx.reply(MEAL_ADDED_MESSAGE);
+    if (action.kind === "mealDay") {
+      await editMealFinalConfirmation(ctx, updatedMeal, action.day);
+
+      if (updatedMeal.mealType) {
+        await sendReadyHelperMessage(ctx, String(telegramUserId));
+      }
+    } else {
+      await updateMealMetadataKeyboard(ctx, updatedMeal);
     }
 
     logger.info("Meal metadata updated", {

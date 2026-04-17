@@ -1,0 +1,21 @@
+const MIN_FOOD_DESCRIPTION_LENGTH = 5;
+
+export const isValidFoodText = (text: string): boolean => {
+  const trimmedText = text.trim();
+
+  if (trimmedText.startsWith("/")) {
+    return false;
+  }
+
+  return trimmedText.length >= MIN_FOOD_DESCRIPTION_LENGTH;
+};
+
+export const isValidPhotoCaption = (caption: string): boolean => {
+  const trimmedCaption = caption.trim();
+
+  if (!trimmedCaption) {
+    return true;
+  }
+
+  return isValidFoodText(trimmedCaption);
+};
