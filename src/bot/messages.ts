@@ -23,6 +23,9 @@ export const PHOTO_NO_CAPTION_TEXT = "Опис: немає";
 export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося обробити фото. Спробуй надіслати його ще раз.";
 
+export const USER_PROCESSING_FALLBACK_MESSAGE =
+  "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
+
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");
 };

@@ -1,12 +1,38 @@
 import type { BotContext } from "../create-bot.js";
-import { buildTextReply } from "../messages.js";
+import { buildTextReply, USER_PROCESSING_FALLBACK_MESSAGE } from "../messages.js";
+import { createMeal } from "../../modules/meals/meal.service.js";
+import { getOrCreateUser } from "../../modules/users/user.service.js";
+import { logger } from "../../lib/logger.js";
 
 export const handleText = async (ctx: BotContext): Promise<void> => {
-  const text = ctx.message?.text;
+  const message = ctx.message;
+  const text = message?.text;
 
   if (!text) {
     return;
   }
+
+  const telegramUserId = message.from?.id;
+
+  if (!telegramUserId) {
+    await ctx.reply(USER_PROCESSING_FALLBACK_MESSAGE);
+    return;
+  }
+
+  const user = await getOrCreateUser(String(telegramUserId));
+  const meal = await createMeal({
+    userId: user.id,
+    fileId: null,
+    text,
+  });
+
+  logger.info("Meal saved", {
+    event: "meal.saved",
+    mealId: meal.id,
+    userId: user.id,
+    telegramUserId,
+    source: "text",
+  });
 
   await ctx.reply(buildTextReply(text));
 };
