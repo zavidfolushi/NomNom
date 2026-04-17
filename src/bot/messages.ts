@@ -1,17 +1,32 @@
 export const START_MESSAGE = [
   "Привіт 👋",
   "",
-  "📸 Надішли фото або опиши що ти їв",
-  "Я порахую калорії і додам у щоденник",
-  "",
-  "• текст від 5 символів",
-  "• не починай з /",
-  "• 1 повідомлення = 1 страва",
+  "Що хочеш зробити?",
 ].join("\n");
 
-export const READY_HELPER_MESSAGE = [
+export const ADD_ENTRY_MESSAGE = [
   "📸 Надішли фото або опиши що ти їв",
   "Я порахую калорії і додам у щоденник",
+].join("\n");
+
+export const MAIN_MENU_MESSAGE = "Що хочеш зробити?";
+
+export const STATS_MENU_MESSAGE = "📊 Статистика";
+
+export const SETTINGS_MESSAGE = [
+  "Налаштування",
+  "",
+  "👤 Редагувати профіль (скоро)",
+  "🔕 Нотифікації (скоро)",
+  "⬅️ Назад",
+].join("\n");
+
+export const PROFILE_MESSAGE = "Профіль скоро буде доступний";
+
+export const FINISH_SESSION_MESSAGE = [
+  "Готово.",
+  "",
+  "Коли захочеш продовжити:",
 ].join("\n");
 
 export const INVALID_FOOD_INPUT_MESSAGE = [
@@ -36,14 +51,16 @@ export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
 
 export const ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую...";
 
+export const IDLE_INPUT_MESSAGE = "Обери дію в меню, щоб почати.";
+
 export const USER_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
 
 export const AI_PROCESSING_FALLBACK_MESSAGE =
-  "Не вдалося оцінити їжу зараз. Спробуй ще раз трохи пізніше.";
+  "Не вдалося обробити запит 🙏\nСпробуй ще раз";
 
 export const PHOTO_AI_PROCESSING_FALLBACK_MESSAGE =
-  "Не вдалося оцінити фото 😔 Спробуй надіслати ще раз або додати короткий опис їжі.";
+  "Не вдалося обробити запит 🙏\nСпробуй ще раз";
 
 export const MEAL_METADATA_SAVED_MESSAGE = "Збережено.";
 

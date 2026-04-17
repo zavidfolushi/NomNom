@@ -2,14 +2,16 @@ import type { Meal } from "@prisma/client";
 import { MealType } from "@prisma/client";
 
 import type { BotContext } from "@/bot/create-bot.js";
+import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import {
   buildMealMetadataKeyboard,
   MEAL_DAY_CALLBACK_PREFIX,
   MEAL_TYPE_CALLBACK_PREFIX,
   type MealDay,
 } from "@/bot/helpers/meal-metadata-keyboard.js";
-import { sendReadyHelperMessage } from "@/bot/helpers/ready-message.js";
+import { clearSessionMode } from "@/bot/helpers/session-state.js";
 import {
+  MAIN_MENU_MESSAGE,
   MEAL_METADATA_SAVED_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
 } from "@/bot/messages.js";
@@ -129,13 +131,13 @@ const updateMealMetadataKeyboard = async (
 const formatMealTypeLabel = (mealType: MealType): string => {
   switch (mealType) {
     case MealType.BREAKFAST:
-      return "🍳 Сніданок";
+      return "Сніданок";
     case MealType.LUNCH:
-      return "🍽 Обід";
+      return "Обід";
     case MealType.DINNER:
-      return "🌙 Вечеря";
+      return "Вечеря";
     case MealType.SNACK:
-      return "🍎 Перекус";
+      return "Перекус";
   }
 };
 
@@ -178,7 +180,7 @@ const editMealFinalConfirmation = async (
     [
       messageText,
       "",
-      `${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
+      `✅ ${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
     ].join("\n"),
   );
 };
@@ -223,7 +225,10 @@ export const handleMealMetadataCallback = async (
       await editMealFinalConfirmation(ctx, updatedMeal, action.day);
 
       if (updatedMeal.mealType) {
-        await sendReadyHelperMessage(ctx, String(telegramUserId));
+        clearSessionMode(String(telegramUserId));
+        await ctx.reply(MAIN_MENU_MESSAGE, {
+          reply_markup: buildMainMenuKeyboard(),
+        });
       }
     } else {
       await updateMealMetadataKeyboard(ctx, updatedMeal);

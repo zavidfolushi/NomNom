@@ -1,8 +1,5 @@
 import type { BotContext } from "@/bot/create-bot.js";
-import {
-  READY_HELPER_MESSAGE,
-  START_MESSAGE,
-} from "@/bot/messages.js";
+import { ADD_ENTRY_MESSAGE } from "@/bot/messages.js";
 
 type StoredHelperMessage = {
   chatId: number | string;
@@ -20,6 +17,21 @@ const storeHelperMessage = (
     chatId,
     messageId,
   });
+};
+
+const getCallbackMessageIds = (
+  ctx: BotContext,
+): StoredHelperMessage | null => {
+  const message = ctx.callbackQuery?.message;
+
+  if (!message) {
+    return null;
+  }
+
+  return {
+    chatId: message.chat.id,
+    messageId: message.message_id,
+  };
 };
 
 export const deleteStoredHelperMessage = async (
@@ -41,22 +53,25 @@ export const deleteStoredHelperMessage = async (
   }
 };
 
-export const sendStartMessage = async (
+export const sendAddEntryHelperMessage = async (
   ctx: BotContext,
   telegramUserId: string,
 ): Promise<void> => {
   await deleteStoredHelperMessage(ctx, telegramUserId);
 
-  const message = await ctx.reply(START_MESSAGE);
+  const message = await ctx.reply(ADD_ENTRY_MESSAGE);
   storeHelperMessage(telegramUserId, message.chat.id, message.message_id);
 };
 
-export const sendReadyHelperMessage = async (
+export const storeCurrentMessageAsHelper = (
   ctx: BotContext,
   telegramUserId: string,
-): Promise<void> => {
-  await deleteStoredHelperMessage(ctx, telegramUserId);
+): void => {
+  const message = getCallbackMessageIds(ctx);
 
-  const message = await ctx.reply(READY_HELPER_MESSAGE);
-  storeHelperMessage(telegramUserId, message.chat.id, message.message_id);
+  if (!message) {
+    return;
+  }
+
+  storeHelperMessage(telegramUserId, message.chatId, message.messageId);
 };

@@ -1,0 +1,182 @@
+import type { Meal, MealType } from "@prisma/client";
+import { MealStatus } from "@prisma/client";
+
+import { prisma } from "@/lib/db/prisma.js";
+
+type NutritionTotals = {
+  calories: number;
+  proteinGrams: number;
+  fatGrams: number;
+  carbGrams: number;
+};
+
+type CompleteNutritionMeal = Meal & {
+  mealLabel: string;
+  estimatedCalories: number;
+  proteinGrams: number;
+  fatGrams: number;
+  carbGrams: number;
+};
+
+export type ReportMeal = {
+  mealLabel: string;
+  mealType: MealType | null;
+  calories: number;
+  proteinGrams: number;
+  fatGrams: number;
+  carbGrams: number;
+};
+
+export type MealTypeGroup = {
+  mealType: MealType | null;
+  meals: ReportMeal[];
+};
+
+export type DayReport = {
+  title: string;
+  groups: MealTypeGroup[];
+  totals: NutritionTotals;
+};
+
+export type SevenDayAverageReport = {
+  totals: NutritionTotals;
+};
+
+const startOfToday = (): Date => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+const addDays = (date: Date, days: number): Date => {
+  const nextDate = new Date(date);
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate;
+};
+
+const isCompleteNutritionMeal = (meal: Meal): meal is CompleteNutritionMeal => {
+  return (
+    meal.mealLabel !== null &&
+    meal.estimatedCalories !== null &&
+    meal.proteinGrams !== null &&
+    meal.fatGrams !== null &&
+    meal.carbGrams !== null
+  );
+};
+
+const toReportMeal = (meal: Meal): ReportMeal => {
+  if (!isCompleteNutritionMeal(meal)) {
+    throw new Error("Meal has incomplete nutrition fields");
+  }
+
+  return {
+    mealLabel: meal.mealLabel,
+    mealType: meal.mealType,
+    calories: meal.estimatedCalories,
+    proteinGrams: meal.proteinGrams,
+    fatGrams: meal.fatGrams,
+    carbGrams: meal.carbGrams,
+  };
+};
+
+const emptyTotals = (): NutritionTotals => {
+  return {
+    calories: 0,
+    proteinGrams: 0,
+    fatGrams: 0,
+    carbGrams: 0,
+  };
+};
+
+const addMealToTotals = (
+  totals: NutritionTotals,
+  meal: ReportMeal,
+): NutritionTotals => {
+  return {
+    calories: totals.calories + meal.calories,
+    proteinGrams: totals.proteinGrams + meal.proteinGrams,
+    fatGrams: totals.fatGrams + meal.fatGrams,
+    carbGrams: totals.carbGrams + meal.carbGrams,
+  };
+};
+
+const groupMealsByType = (meals: ReportMeal[]): MealTypeGroup[] => {
+  const groups = new Map<MealType | null, ReportMeal[]>();
+
+  for (const meal of meals) {
+    groups.set(meal.mealType, [...(groups.get(meal.mealType) ?? []), meal]);
+  }
+
+  return Array.from(groups.entries()).map(([mealType, groupedMeals]) => ({
+    mealType,
+    meals: groupedMeals,
+  }));
+};
+
+const getCompletedMealsBetween = async (
+  userId: string,
+  startDate: Date,
+  endDate: Date,
+): Promise<ReportMeal[]> => {
+  const meals = await prisma.meal.findMany({
+    where: {
+      userId,
+      status: MealStatus.COMPLETED,
+      consumedAt: {
+        gte: startDate,
+        lt: endDate,
+      },
+    },
+    orderBy: {
+      consumedAt: "asc",
+    },
+  });
+
+  return meals.filter(isCompleteNutritionMeal).map(toReportMeal);
+};
+
+const buildDayReport = async (
+  userId: string,
+  title: string,
+  startDate: Date,
+  endDate: Date,
+): Promise<DayReport> => {
+  const meals = await getCompletedMealsBetween(userId, startDate, endDate);
+  const totals = meals.reduce(addMealToTotals, emptyTotals());
+
+  return {
+    title,
+    groups: groupMealsByType(meals),
+    totals,
+  };
+};
+
+export const getTodayReport = async (userId: string): Promise<DayReport> => {
+  const startDate = startOfToday();
+
+  return buildDayReport(userId, "📅 Сьогодні", startDate, addDays(startDate, 1));
+};
+
+export const getYesterdayReport = async (userId: string): Promise<DayReport> => {
+  const today = startOfToday();
+
+  return buildDayReport(userId, "🌙 Вчора", addDays(today, -1), today);
+};
+
+export const getSevenDayAverageReport = async (
+  userId: string,
+): Promise<SevenDayAverageReport> => {
+  const tomorrow = addDays(startOfToday(), 1);
+  const startDate = addDays(tomorrow, -7);
+  const meals = await getCompletedMealsBetween(userId, startDate, tomorrow);
+  const totals = meals.reduce(addMealToTotals, emptyTotals());
+
+  return {
+    totals: {
+      calories: Math.round(totals.calories / 7),
+      proteinGrams: Math.round(totals.proteinGrams / 7),
+      fatGrams: Math.round(totals.fatGrams / 7),
+      carbGrams: Math.round(totals.carbGrams / 7),
+    },
+  };
+};

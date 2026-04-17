@@ -1,6 +1,9 @@
 import type { BotContext } from "@/bot/create-bot.js";
+import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
+import { clearSessionMode, getSessionMode } from "@/bot/helpers/session-state.js";
 import {
   ANALYSIS_LOADING_MESSAGE,
+  IDLE_INPUT_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
   PHOTO_AI_PROCESSING_FALLBACK_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
@@ -63,6 +66,15 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
+  const telegramUserIdText = String(telegramUserId);
+
+  if (getSessionMode(telegramUserIdText) !== "awaiting_food") {
+    await ctx.reply(IDLE_INPUT_MESSAGE, {
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
   logger.info("Telegram photo message received", {
     event: "telegram.photo.received",
     telegramUserId,
@@ -76,14 +88,15 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
-  await deleteStoredHelperMessage(ctx, String(telegramUserId));
+  await deleteStoredHelperMessage(ctx, telegramUserIdText);
+  clearSessionMode(telegramUserIdText);
 
   const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
   let mealId: string | null = null;
   let userId: string | null = null;
 
   try {
-    const user = await getOrCreateUser(String(telegramUserId));
+    const user = await getOrCreateUser(telegramUserIdText);
     userId = user.id;
 
     const meal = await createMeal({

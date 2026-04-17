@@ -1,7 +1,10 @@
 import type { BotContext } from "@/bot/create-bot.js";
+import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
+import { clearSessionMode, getSessionMode } from "@/bot/helpers/session-state.js";
 import {
   AI_PROCESSING_FALLBACK_MESSAGE,
   ANALYSIS_LOADING_MESSAGE,
+  IDLE_INPUT_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
@@ -42,6 +45,15 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
+  const telegramUserIdText = String(telegramUserId);
+
+  if (getSessionMode(telegramUserIdText) !== "awaiting_food") {
+    await ctx.reply(IDLE_INPUT_MESSAGE, {
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
   const trimmedText = text.trim();
 
   if (!isValidFoodText(trimmedText)) {
@@ -49,14 +61,15 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
-  await deleteStoredHelperMessage(ctx, String(telegramUserId));
+  await deleteStoredHelperMessage(ctx, telegramUserIdText);
+  clearSessionMode(telegramUserIdText);
 
   const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
   let mealId: string | null = null;
   let userId: string | null = null;
 
   try {
-    const user = await getOrCreateUser(String(telegramUserId));
+    const user = await getOrCreateUser(telegramUserIdText);
     userId = user.id;
 
     const meal = await createMeal({
