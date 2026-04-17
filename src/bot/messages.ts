@@ -26,6 +26,9 @@ export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
 export const USER_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
 
+export const AI_PROCESSING_FALLBACK_MESSAGE =
+  "Не вдалося оцінити їжу зараз. Спробуй ще раз трохи пізніше.";
+
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");
 };
