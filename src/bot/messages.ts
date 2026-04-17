@@ -23,11 +23,16 @@ export const PHOTO_NO_CAPTION_TEXT = "Опис: немає";
 export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося обробити фото. Спробуй надіслати його ще раз.";
 
+export const PHOTO_ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую фото...";
+
 export const USER_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося визначити користувача. Спробуй надіслати повідомлення ще раз.";
 
 export const AI_PROCESSING_FALLBACK_MESSAGE =
   "Не вдалося оцінити їжу зараз. Спробуй ще раз трохи пізніше.";
+
+export const PHOTO_AI_PROCESSING_FALLBACK_MESSAGE =
+  "Не вдалося оцінити фото 😔 Спробуй надіслати ще раз або додати короткий опис їжі.";
 
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");

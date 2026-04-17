@@ -1,6 +1,7 @@
 import type { BotContext } from "@/bot/create-bot.js";
 import {
-  AI_PROCESSING_FALLBACK_MESSAGE,
+  PHOTO_AI_PROCESSING_FALLBACK_MESSAGE,
+  PHOTO_ANALYSIS_LOADING_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
@@ -8,11 +9,40 @@ import { getTelegramFileUrl } from "@/bot/helpers/get-telegram-file-url.js";
 import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromPhoto } from "@/modules/ai/food-parser.service.js";
-import { createMeal } from "@/modules/meals/meal.service.js";
+import { completeMeal, createMeal, failMeal } from "@/modules/meals/meal.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 const replyWithPhotoFallback = async (ctx: BotContext): Promise<void> => {
   await ctx.reply(PHOTO_PROCESSING_FALLBACK_MESSAGE);
+};
+
+const deleteLoadingMessage = async (
+  ctx: BotContext,
+  chatId: number | string,
+  messageId: number,
+): Promise<void> => {
+  try {
+    await ctx.api.deleteMessage(chatId, messageId);
+  } catch (error: unknown) {
+    logger.info("Telegram loading message delete failed", {
+      event: "telegram.loading_message.delete_failed",
+      error,
+      chatId,
+      messageId,
+    });
+  }
+};
+
+const markMealAsFailed = async (mealId: string): Promise<void> => {
+  try {
+    await failMeal(mealId);
+  } catch (error: unknown) {
+    logger.error("Meal failed status update failed", {
+      event: "meal.failed_status_update.failed",
+      error,
+      mealId,
+    });
+  }
 };
 
 export const handlePhoto = async (ctx: BotContext): Promise<void> => {
@@ -53,40 +83,54 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     photoCount: photos.length,
   });
 
-  const user = await getOrCreateUser(String(telegramUserId));
-  const meal = await createMeal({
-    userId: user.id,
-    fileId: largestPhoto.file_id,
-    text: caption || null,
-  });
-
-  logger.info("Meal saved", {
-    event: "meal.saved",
-    mealId: meal.id,
-    userId: user.id,
-    telegramUserId,
-    source: "photo",
-    fileId: largestPhoto.file_id,
-  });
+  const loadingMessage = await ctx.reply(PHOTO_ANALYSIS_LOADING_MESSAGE);
+  let mealId: string | null = null;
+  let userId: string | null = null;
 
   try {
+    const user = await getOrCreateUser(String(telegramUserId));
+    userId = user.id;
+
+    const meal = await createMeal({
+      userId: user.id,
+      fileId: largestPhoto.file_id,
+      text: caption || null,
+    });
+    mealId = meal.id;
+
+    logger.info("Meal saved", {
+      event: "meal.saved",
+      mealId: meal.id,
+      userId: user.id,
+      telegramUserId,
+      source: "photo",
+      fileId: largestPhoto.file_id,
+    });
+
     const imageUrl = await getTelegramFileUrl(ctx, largestPhoto.file_id);
     const parsedFood = await parseFoodFromPhoto({
       imageUrl,
       caption,
     });
 
+    await completeMeal(meal.id, parsedFood);
+    await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
     await ctx.reply(formatFoodParseResult(parsedFood));
   } catch (error: unknown) {
-    logger.error("AI photo parsing failed", {
-      event: "ai.photo.parsing.failed",
+    if (mealId) {
+      await markMealAsFailed(mealId);
+    }
+
+    logger.error("Photo processing failed", {
+      event: "photo.processing.failed",
       error,
-      mealId: meal.id,
-      userId: user.id,
+      mealId,
+      userId,
       telegramUserId,
       fileId: largestPhoto.file_id,
     });
 
-    await ctx.reply(AI_PROCESSING_FALLBACK_MESSAGE);
+    await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
+    await ctx.reply(PHOTO_AI_PROCESSING_FALLBACK_MESSAGE);
   }
 };
