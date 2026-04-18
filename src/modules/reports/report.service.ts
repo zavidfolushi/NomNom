@@ -1,5 +1,5 @@
 import type { Meal, MealType } from "@prisma/client";
-import { MealStatus } from "@prisma/client";
+import { MealStatus, MealType as PrismaMealType } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma.js";
 
@@ -108,6 +108,14 @@ const addMealToTotals = (
   };
 };
 
+const MEAL_TYPE_REPORT_ORDER: Array<MealType | null> = [
+  PrismaMealType.BREAKFAST,
+  PrismaMealType.SNACK,
+  PrismaMealType.LUNCH,
+  PrismaMealType.DINNER,
+  null,
+];
+
 const groupMealsByType = (meals: ReportMeal[]): MealTypeGroup[] => {
   const groups = new Map<MealType | null, ReportMeal[]>();
 
@@ -115,10 +123,20 @@ const groupMealsByType = (meals: ReportMeal[]): MealTypeGroup[] => {
     groups.set(meal.mealType, [...(groups.get(meal.mealType) ?? []), meal]);
   }
 
-  return Array.from(groups.entries()).map(([mealType, groupedMeals]) => ({
-    mealType,
-    meals: groupedMeals,
-  }));
+  return MEAL_TYPE_REPORT_ORDER.flatMap((mealType) => {
+    const groupedMeals = groups.get(mealType);
+
+    if (!groupedMeals) {
+      return [];
+    }
+
+    return [
+      {
+        mealType,
+        meals: groupedMeals,
+      },
+    ];
+  });
 };
 
 const getCompletedNutritionMealsBetween = async (
