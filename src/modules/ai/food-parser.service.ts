@@ -6,6 +6,7 @@ import { foodParseResultSchema } from "@/modules/ai/food-parser.schema.js";
 import type {
   FoodParseResult,
   ParseFoodFromPhotoInput,
+  PreviousFoodEstimate,
 } from "@/modules/ai/food-parser.types.js";
 
 const FOOD_PARSER_MODEL = "gpt-4.1-mini";
@@ -119,6 +120,7 @@ Do NOT give health advice, goals, comparisons, or suggestions.
 
 const buildCorrectionPrompt = (
   correctionText: string | undefined,
+  previousEstimate?: PreviousFoodEstimate,
 ): string[] => {
   if (!correctionText?.trim()) {
     return [];
@@ -127,16 +129,44 @@ const buildCorrectionPrompt = (
   return [
     "",
     "# USER CORRECTION",
-    "The user is correcting a previous estimate. This correction overrides any conflicting assumptions from the image, caption, or earlier context.",
+    "The user is correcting a previous estimate. Re-run the full estimation METHOD with the correction applied.",
+    "The correction overrides ONLY the assumptions or facts it explicitly changes.",
+    "Preserve every explicit fact from the original user description/caption unless the correction explicitly changes that same fact.",
+    "If the original input specifies weight, quantity, count, fraction consumed, raw-vs-cooked state, dry/raw package amount, or packaged nutrition, keep those facts fixed.",
+    "Do NOT reinterpret a raw/dry weight as cooked/prepared weight unless the correction explicitly says the original raw/dry basis was wrong.",
+    "Example: if the original says 100 g dry/raw rice and the correction only says no oil/plain boiled rice, keep 100 g dry/raw rice and remove oil only.",
     "Re-run the full estimation METHOD with this correction applied — do not just add or subtract from the previous result.",
-    "If the correction specifies a component, portion, exclusion, or cooking method, propagate it through all affected components and recompute totals.",
+    "If the correction specifies a component, exclusion, or cooking method, propagate only that change through affected components and recompute totals.",
+    "If the correction explicitly changes portion, quantity, weight, fraction, or raw-vs-cooked basis, then use the corrected value.",
+    ...buildPreviousEstimatePrompt(previousEstimate),
     `User correction (Ukrainian): ${correctionText}`,
+  ];
+};
+
+const buildPreviousEstimatePrompt = (
+  previousEstimate: PreviousFoodEstimate | undefined,
+): string[] => {
+  if (!previousEstimate) {
+    return [];
+  }
+
+  return [
+    "",
+    "# PREVIOUS ESTIMATE CONTEXT",
+    "Use this only as context for what was previously estimated. Do not copy it blindly; recompute using the original input plus the correction.",
+    `Meal label: ${previousEstimate.mealLabel}`,
+    `Calories: ${previousEstimate.estimatedCalories}`,
+    `Protein grams: ${previousEstimate.proteinGrams}`,
+    `Fat grams: ${previousEstimate.fatGrams}`,
+    `Carb grams: ${previousEstimate.carbGrams}`,
+    `Notes: ${previousEstimate.notes}`,
   ];
 };
 
 const buildTextPrompt = (
   inputText: string,
   correctionText?: string,
+  previousEstimate?: PreviousFoodEstimate,
 ): string => {
   return [
     "# INPUT TYPE: TEXT ONLY",
@@ -144,13 +174,14 @@ const buildTextPrompt = (
     "If the description is incomplete (missing portion, cooking method, sides, drinks, sauces), apply the PORTION ANCHORS, HIDDEN CALORIE RULES, and UNCERTAINTY POLICY from your instructions.",
     "",
     `User description (Ukrainian): ${inputText}`,
-    ...buildCorrectionPrompt(correctionText),
+    ...buildCorrectionPrompt(correctionText, previousEstimate),
   ].join("\n");
 };
 
 const buildPhotoPrompt = (
   caption: string | undefined,
   correctionText?: string,
+  previousEstimate?: PreviousFoodEstimate,
 ): string => {
   const hasCaption = Boolean(caption?.trim());
   const captionText = hasCaption ? caption : "(no caption provided)";
@@ -163,7 +194,7 @@ const buildPhotoPrompt = (
       : "No caption was provided. Base your estimate on the image, PORTION ANCHORS, and IMAGE PORTION HEURISTIC.",
     "",
     `User caption (Ukrainian): ${captionText}`,
-    ...buildCorrectionPrompt(correctionText),
+    ...buildCorrectionPrompt(correctionText, previousEstimate),
   ].join("\n");
 };
 
@@ -196,6 +227,7 @@ const parseFoodResponse = (
 export const parseFoodFromText = async (
   inputText: string,
   correctionText?: string,
+  previousEstimate?: PreviousFoodEstimate,
 ): Promise<FoodParseResult> => {
   logger.info("AI request started", {
     event: "ai.request.started",
@@ -213,7 +245,7 @@ export const parseFoodFromText = async (
         content: [
           {
             type: "input_text",
-            text: buildTextPrompt(inputText, correctionText),
+            text: buildTextPrompt(inputText, correctionText, previousEstimate),
           },
         ],
       },
@@ -230,6 +262,7 @@ export const parseFoodFromPhoto = async ({
   imageUrl,
   caption,
   correctionText,
+  previousEstimate,
 }: ParseFoodFromPhotoInput): Promise<FoodParseResult> => {
   logger.info("AI request started", {
     event: "ai.request.started",
@@ -248,7 +281,7 @@ export const parseFoodFromPhoto = async ({
         content: [
           {
             type: "input_text",
-            text: buildPhotoPrompt(caption, correctionText),
+            text: buildPhotoPrompt(caption, correctionText, previousEstimate),
           },
           {
             type: "input_image",

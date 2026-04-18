@@ -209,11 +209,16 @@ export const processFoodCorrectionInput = async (
   try {
     const parsedFood =
       draftMeal.data.kind === "text"
-        ? await parseFoodFromText(draftMeal.data.text, correctionText)
+        ? await parseFoodFromText(
+            draftMeal.data.text,
+            correctionText,
+            draftMeal.data.parsed,
+          )
         : await parseFoodFromPhoto({
             imageUrl: await getTelegramFileUrl(ctx, draftMeal.data.fileId),
             ...(draftMeal.data.caption ? { caption: draftMeal.data.caption } : {}),
             correctionText,
+            previousEstimate: draftMeal.data.parsed,
           });
 
     setDraftMeal(
