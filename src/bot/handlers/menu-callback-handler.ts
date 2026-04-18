@@ -2,6 +2,7 @@ import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildBackToMainMenuKeyboard,
   buildMainMenuKeyboard,
+  buildSettingsKeyboard,
   buildStartAgainKeyboard,
   buildStatsMenuKeyboard,
   MENU_CALLBACK_PREFIX,
@@ -24,7 +25,6 @@ import {
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
   PROFILE_MESSAGE,
   SETTINGS_MESSAGE,
-  START_MESSAGE,
   STATS_MENU_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
@@ -142,7 +142,7 @@ const handleMainMenuAction = async (
 
   if (action === "SETTINGS") {
     await ctx.editMessageText(SETTINGS_MESSAGE, {
-      reply_markup: buildBackToMainMenuKeyboard(),
+      reply_markup: buildSettingsKeyboard(),
     });
     return;
   }
@@ -161,7 +161,7 @@ const handleMainMenuAction = async (
     return;
   }
 
-  await editMainMenu(ctx, START_MESSAGE);
+  await editMainMenu(ctx);
 };
 
 const handleStatsAction = async (

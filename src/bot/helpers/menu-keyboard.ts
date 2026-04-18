@@ -2,6 +2,7 @@ import { InlineKeyboard } from "grammy";
 
 export const MENU_CALLBACK_PREFIX = "menu";
 export const STATS_CALLBACK_PREFIX = "stats";
+export const PROFILE_CALLBACK_PREFIX = "profile";
 
 export type MainMenuAction =
   | "ADD_ENTRY"
@@ -13,12 +14,18 @@ export type MainMenuAction =
 
 export type StatsAction = "TODAY" | "YESTERDAY" | "SEVEN_DAYS" | "BACK";
 
+export type ProfileAction = "START" | "SKIP" | "SEX_MALE" | "SEX_FEMALE";
+
 const buildMenuCallbackData = (action: MainMenuAction): string => {
   return `${MENU_CALLBACK_PREFIX}:${action}`;
 };
 
 const buildStatsCallbackData = (action: StatsAction): string => {
   return `${STATS_CALLBACK_PREFIX}:${action}`;
+};
+
+export const buildProfileCallbackData = (action: ProfileAction): string => {
+  return `${PROFILE_CALLBACK_PREFIX}:${action}`;
 };
 
 export const buildMainMenuKeyboard = (): InlineKeyboard => {
@@ -49,4 +56,23 @@ export const buildStartAgainKeyboard = (): InlineKeyboard => {
 
 export const buildBackToMainMenuKeyboard = (): InlineKeyboard => {
   return new InlineKeyboard().text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
+};
+
+export const buildProfileOnboardingIntroKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("Почати", buildProfileCallbackData("START"))
+    .text("Пропустити", buildProfileCallbackData("SKIP"));
+};
+
+export const buildProfileSexKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("Чоловіча", buildProfileCallbackData("SEX_MALE"))
+    .text("Жіноча", buildProfileCallbackData("SEX_FEMALE"));
+};
+
+export const buildSettingsKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("👤 Редагувати профіль", buildProfileCallbackData("START"))
+    .row()
+    .text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
 };

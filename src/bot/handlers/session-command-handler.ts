@@ -7,7 +7,7 @@ import { deleteStoredHelperMessage } from "@/bot/helpers/ready-message.js";
 import { clearSessionMode } from "@/bot/helpers/session-state.js";
 import {
   FINISH_SESSION_MESSAGE,
-  START_MESSAGE,
+  MAIN_MENU_MESSAGE,
 } from "@/bot/messages.js";
 
 const getTelegramUserId = (ctx: BotContext): string | null => {
@@ -26,7 +26,7 @@ export const handleMenuCommand = async (ctx: BotContext): Promise<void> => {
   clearSessionMode(telegramUserId);
   await deleteStoredHelperMessage(ctx, telegramUserId);
 
-  await ctx.reply(START_MESSAGE, {
+  await ctx.reply(MAIN_MENU_MESSAGE, {
     reply_markup: buildMainMenuKeyboard(),
   });
 };

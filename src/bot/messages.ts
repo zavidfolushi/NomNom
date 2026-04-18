@@ -13,9 +13,40 @@ export const MAIN_MENU_MESSAGE = "Що хочеш зробити?";
 
 export const STATS_MENU_MESSAGE = "📊 Статистика";
 
-export const SETTINGS_MESSAGE = "Налаштування будуть доступні пізніше";
+export const SETTINGS_MESSAGE = "⚙️ Налаштування";
 
 export const PROFILE_MESSAGE = "Профіль скоро буде доступний";
+
+export const PROFILE_ONBOARDING_INTRO_MESSAGE = [
+  "Привіт 👋",
+  "",
+  "Перед початком давай коротко налаштуємо профіль.",
+  "Це допоможе точніше показувати статистику.",
+].join("\n");
+
+export const PROFILE_ONBOARDING_SKIPPED_MESSAGE =
+  "Добре, це можна буде налаштувати пізніше в меню.";
+
+export const PROFILE_AGE_QUESTION = "Скільки тобі років?";
+
+export const PROFILE_SEX_QUESTION = "Обери стать";
+
+export const PROFILE_WEIGHT_QUESTION = "Яка твоя вага зараз, кг?";
+
+export const PROFILE_HEIGHT_QUESTION = "Який у тебе зріст, см?";
+
+export const PROFILE_COMPLETED_MESSAGE = [
+  "Готово ✅",
+  "Профіль збережено.",
+].join("\n");
+
+export const PROFILE_INVALID_AGE_MESSAGE = "Для віку введи число від 10 до 100.";
+
+export const PROFILE_INVALID_SEX_MESSAGE = "Обери стать кнопкою.";
+
+export const PROFILE_INVALID_WEIGHT_MESSAGE = "Для ваги введи число в кг.";
+
+export const PROFILE_INVALID_HEIGHT_MESSAGE = "Для зросту введи число в см.";
 
 export const FINISH_SESSION_MESSAGE = [
   "Готово.",

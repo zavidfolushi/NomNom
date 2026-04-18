@@ -1,4 +1,5 @@
 import type { BotContext } from "@/bot/create-bot.js";
+import { handleProfileTextInput } from "@/bot/handlers/profile-onboarding-handler.js";
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import { clearSessionMode, getSessionMode } from "@/bot/helpers/session-state.js";
 import {
@@ -46,8 +47,14 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
   }
 
   const telegramUserIdText = String(telegramUserId);
+  const sessionMode = getSessionMode(telegramUserIdText);
 
-  if (getSessionMode(telegramUserIdText) !== "awaiting_food") {
+  if (sessionMode === "onboarding") {
+    await handleProfileTextInput(ctx, telegramUserIdText, text);
+    return;
+  }
+
+  if (sessionMode !== "awaiting_food") {
     await ctx.reply(IDLE_INPUT_MESSAGE, {
       reply_markup: buildMainMenuKeyboard(),
     });

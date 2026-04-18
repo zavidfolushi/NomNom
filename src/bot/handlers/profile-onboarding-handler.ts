@@ -1,0 +1,363 @@
+import { Sex } from "@prisma/client";
+
+import type { BotContext } from "@/bot/create-bot.js";
+import {
+  buildMainMenuKeyboard,
+  buildProfileSexKeyboard,
+  PROFILE_CALLBACK_PREFIX,
+  type ProfileAction,
+} from "@/bot/helpers/menu-keyboard.js";
+import {
+  clearSessionMode,
+  getOnboardingSession,
+  startOnboardingSession,
+  updateOnboardingSession,
+  type OnboardingStep,
+  type ProfileDraft,
+} from "@/bot/helpers/session-state.js";
+import {
+  MAIN_MENU_MESSAGE,
+  MEAL_METADATA_UNAVAILABLE_MESSAGE,
+  PROFILE_AGE_QUESTION,
+  PROFILE_COMPLETED_MESSAGE,
+  PROFILE_HEIGHT_QUESTION,
+  PROFILE_INVALID_AGE_MESSAGE,
+  PROFILE_INVALID_HEIGHT_MESSAGE,
+  PROFILE_INVALID_SEX_MESSAGE,
+  PROFILE_INVALID_WEIGHT_MESSAGE,
+  PROFILE_ONBOARDING_SKIPPED_MESSAGE,
+  PROFILE_SEX_QUESTION,
+  PROFILE_WEIGHT_QUESTION,
+} from "@/bot/messages.js";
+import { logger } from "@/lib/logger.js";
+import { completeUserProfile } from "@/modules/users/profile.service.js";
+import { getOrCreateUser } from "@/modules/users/user.service.js";
+
+type ProfileCallbackAction =
+  | {
+      kind: "start";
+    }
+  | {
+      kind: "skip";
+    }
+  | {
+      kind: "sex";
+      sex: Sex;
+    };
+
+const parseProfileAction = (value: string): ProfileAction | null => {
+  switch (value) {
+    case "START":
+    case "SKIP":
+    case "SEX_MALE":
+    case "SEX_FEMALE":
+      return value;
+    default:
+      return null;
+  }
+};
+
+const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null => {
+  const [prefix, value] = data.split(":");
+
+  if (prefix !== PROFILE_CALLBACK_PREFIX || !value) {
+    return null;
+  }
+
+  const action = parseProfileAction(value);
+
+  if (!action) {
+    return null;
+  }
+
+  if (action === "START") {
+    return { kind: "start" };
+  }
+
+  if (action === "SKIP") {
+    return { kind: "skip" };
+  }
+
+  return {
+    kind: "sex",
+    sex: action === "SEX_MALE" ? Sex.MALE : Sex.FEMALE,
+  };
+};
+
+const parseIntegerInRange = (
+  value: string,
+  min: number,
+  max: number,
+): number | null => {
+  const trimmedValue = value.trim();
+
+  if (!/^\d+$/.test(trimmedValue)) {
+    return null;
+  }
+
+  const parsedValue = Number.parseInt(trimmedValue, 10);
+
+  if (parsedValue < min || parsedValue > max) {
+    return null;
+  }
+
+  return parsedValue;
+};
+
+const parseNumberInRange = (
+  value: string,
+  min: number,
+  max: number,
+): number | null => {
+  const normalizedValue = value.trim().replace(",", ".");
+
+  if (!/^\d+(\.\d+)?$/.test(normalizedValue)) {
+    return null;
+  }
+
+  const parsedValue = Number.parseFloat(normalizedValue);
+
+  if (parsedValue < min || parsedValue > max) {
+    return null;
+  }
+
+  return parsedValue;
+};
+
+const getNextStep = (step: OnboardingStep): OnboardingStep | null => {
+  switch (step) {
+    case "age":
+      return "sex";
+    case "sex":
+      return "weightKg";
+    case "weightKg":
+      return "heightCm";
+    case "heightCm":
+      return null;
+  }
+};
+
+const askStepQuestion = async (
+  ctx: BotContext,
+  step: OnboardingStep,
+): Promise<void> => {
+  if (step === "age") {
+    await ctx.reply(PROFILE_AGE_QUESTION);
+    return;
+  }
+
+  if (step === "sex") {
+    await ctx.reply(PROFILE_SEX_QUESTION, {
+      reply_markup: buildProfileSexKeyboard(),
+    });
+    return;
+  }
+
+  if (step === "weightKg") {
+    await ctx.reply(PROFILE_WEIGHT_QUESTION);
+    return;
+  }
+
+  await ctx.reply(PROFILE_HEIGHT_QUESTION);
+};
+
+const editToStepQuestion = async (
+  ctx: BotContext,
+  step: OnboardingStep,
+): Promise<void> => {
+  if (step === "age") {
+    await ctx.editMessageText(PROFILE_AGE_QUESTION);
+    return;
+  }
+
+  if (step === "sex") {
+    await ctx.editMessageText(PROFILE_SEX_QUESTION, {
+      reply_markup: buildProfileSexKeyboard(),
+    });
+    return;
+  }
+
+  if (step === "weightKg") {
+    await ctx.editMessageText(PROFILE_WEIGHT_QUESTION);
+    return;
+  }
+
+  await ctx.editMessageText(PROFILE_HEIGHT_QUESTION);
+};
+
+const isCompleteDraft = (
+  draft: ProfileDraft,
+): draft is Required<ProfileDraft> => {
+  return (
+    draft.age !== undefined &&
+    draft.sex !== undefined &&
+    draft.weightKg !== undefined &&
+    draft.heightCm !== undefined
+  );
+};
+
+const completeProfileFlow = async (
+  ctx: BotContext,
+  telegramUserId: string,
+  draft: ProfileDraft,
+): Promise<void> => {
+  if (!isCompleteDraft(draft)) {
+    logger.error("Profile draft incomplete", {
+      event: "profile.draft.incomplete",
+      telegramUserId,
+      draft,
+    });
+    await ctx.reply(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  const user = await getOrCreateUser(telegramUserId);
+  await completeUserProfile(user.id, draft);
+  clearSessionMode(telegramUserId);
+
+  await ctx.reply(PROFILE_COMPLETED_MESSAGE);
+  await ctx.reply(MAIN_MENU_MESSAGE, {
+    reply_markup: buildMainMenuKeyboard(),
+  });
+};
+
+export const handleProfileTextInput = async (
+  ctx: BotContext,
+  telegramUserId: string,
+  text: string,
+): Promise<void> => {
+  const session = getOnboardingSession(telegramUserId);
+
+  if (!session) {
+    return;
+  }
+
+  if (session.step === "sex") {
+    await ctx.reply(PROFILE_INVALID_SEX_MESSAGE, {
+      reply_markup: buildProfileSexKeyboard(),
+    });
+    return;
+  }
+
+  if (session.step === "age") {
+    const age = parseIntegerInRange(text, 10, 100);
+
+    if (age === null) {
+      await ctx.reply(PROFILE_INVALID_AGE_MESSAGE);
+      return;
+    }
+
+    updateOnboardingSession(telegramUserId, {
+      step: "sex",
+      draft: {
+        ...session.draft,
+        age,
+      },
+    });
+    await askStepQuestion(ctx, "sex");
+    return;
+  }
+
+  if (session.step === "weightKg") {
+    const weightKg = parseNumberInRange(text, 25, 300);
+
+    if (weightKg === null) {
+      await ctx.reply(PROFILE_INVALID_WEIGHT_MESSAGE);
+      return;
+    }
+
+    updateOnboardingSession(telegramUserId, {
+      step: "heightCm",
+      draft: {
+        ...session.draft,
+        weightKg,
+      },
+    });
+    await askStepQuestion(ctx, "heightCm");
+    return;
+  }
+
+  const heightCm = parseIntegerInRange(text, 100, 250);
+
+  if (heightCm === null) {
+    await ctx.reply(PROFILE_INVALID_HEIGHT_MESSAGE);
+    return;
+  }
+
+  await completeProfileFlow(ctx, telegramUserId, {
+    ...session.draft,
+    heightCm,
+  });
+};
+
+export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
+  const data = ctx.callbackQuery?.data;
+  const telegramUserId = ctx.callbackQuery?.from.id;
+
+  if (!data || !telegramUserId) {
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  const action = parseProfileCallbackAction(data);
+
+  if (!action) {
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  const telegramUserIdText = String(telegramUserId);
+
+  try {
+    if (action.kind === "skip") {
+      clearSessionMode(telegramUserIdText);
+      await ctx.editMessageText(PROFILE_ONBOARDING_SKIPPED_MESSAGE);
+      await ctx.reply(MAIN_MENU_MESSAGE, {
+        reply_markup: buildMainMenuKeyboard(),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "start") {
+      startOnboardingSession(telegramUserIdText);
+      await editToStepQuestion(ctx, "age");
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    const session = getOnboardingSession(telegramUserIdText);
+
+    if (!session || session.step !== "sex") {
+      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
+    const nextStep = getNextStep(session.step);
+
+    if (!nextStep) {
+      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
+    updateOnboardingSession(telegramUserIdText, {
+      step: nextStep,
+      draft: {
+        ...session.draft,
+        sex: action.sex,
+      },
+    });
+
+    await editToStepQuestion(ctx, nextStep);
+    await ctx.answerCallbackQuery();
+  } catch (error: unknown) {
+    logger.error("Profile onboarding callback failed", {
+      event: "profile.onboarding_callback.failed",
+      error,
+      action,
+      telegramUserId,
+    });
+
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+  }
+};
