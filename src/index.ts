@@ -17,12 +17,12 @@ const main = async (): Promise<void> => {
   const botToken = getRequiredEnv("BOT_TOKEN");
   const bot = createBot(botToken);
 
-  logger.info("Starting FoodSnap bot with long polling");
+  logger.info("Starting NomNom bot with long polling");
 
   await bot.start();
 };
 
 main().catch((error: unknown) => {
-  logger.error("FoodSnap bot failed to start", { error });
+  logger.error("NomNom bot failed to start", { error });
   process.exit(1);
 });

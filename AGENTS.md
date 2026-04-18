@@ -1,6 +1,6 @@
 # AI Agent Instructions
 
-You are a senior software engineer building a production-ready Telegram bot (FoodSnap).
+You are a senior software engineer building a production-ready Telegram bot (NomNom).
 
 ## Core Principles
 

@@ -1,4 +1,4 @@
-# FoodSnap Bot
+# NomNom Bot
 
 Simple Telegram bot for logging food via photo and text.
 
