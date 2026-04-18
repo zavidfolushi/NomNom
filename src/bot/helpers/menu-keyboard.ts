@@ -1,5 +1,10 @@
 import { InlineKeyboard } from "grammy";
 
+import {
+  TIMEZONE_OPTIONS_BY_REGION,
+  type TimezoneRegion,
+} from "@/lib/timezone.js";
+
 export const MENU_CALLBACK_PREFIX = "menu";
 export const STATS_CALLBACK_PREFIX = "stats";
 export const PROFILE_CALLBACK_PREFIX = "profile";
@@ -18,6 +23,9 @@ export type StatsAction = "TODAY" | "YESTERDAY" | "SEVEN_DAYS" | "BACK";
 export type ProfileAction = "START" | "SKIP" | "SEX_MALE" | "SEX_FEMALE";
 
 export type SettingsAction =
+  | "MEALS"
+  | "TIMEZONE"
+  | "CHANGE_TIMEZONE"
   | "DELETE_LAST"
   | "CLEAR_TODAY"
   | "CLEAR_TODAY_CONFIRM"
@@ -45,6 +53,14 @@ export const buildProfileCallbackData = (action: ProfileAction): string => {
 
 const buildSettingsCallbackData = (action: SettingsAction): string => {
   return `${SETTINGS_CALLBACK_PREFIX}:${action}`;
+};
+
+const buildTimezoneRegionCallbackData = (region: TimezoneRegion): string => {
+  return `${PROFILE_CALLBACK_PREFIX}:TIMEZONE_REGION_${region}`;
+};
+
+const buildTimezoneCallbackData = (timezone: string): string => {
+  return `${PROFILE_CALLBACK_PREFIX}:TIMEZONE_${timezone}`;
 };
 
 export const buildMainMenuKeyboard = (): InlineKeyboard => {
@@ -89,7 +105,16 @@ export const buildProfileSexKeyboard = (): InlineKeyboard => {
     .text("Жіноча", buildProfileCallbackData("SEX_FEMALE"));
 };
 
-export const buildSettingsKeyboard = ({
+export const buildSettingsMenuKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("🗑 Керування записами", buildSettingsCallbackData("MEALS"))
+    .row()
+    .text("🌍 Часовий пояс", buildSettingsCallbackData("TIMEZONE"))
+    .row()
+    .text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
+};
+
+export const buildMealManagementKeyboard = ({
   hasMeals,
   hasTodayMeals,
   hasYesterdayMeals,
@@ -108,7 +133,7 @@ export const buildSettingsKeyboard = ({
     keyboard.text("🧹 Очистити вчора", buildSettingsCallbackData("CLEAR_YESTERDAY")).row();
   }
 
-  return keyboard.text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
+  return keyboard.text("⬅️ Назад", buildSettingsCallbackData("CANCEL"));
 };
 
 export const buildSettingsConfirmationKeyboard = (
@@ -116,7 +141,35 @@ export const buildSettingsConfirmationKeyboard = (
 ): InlineKeyboard => {
   return new InlineKeyboard()
     .text("Так", buildSettingsCallbackData(action))
-    .text("Скасувати", buildSettingsCallbackData("CANCEL"));
+    .text("Скасувати", buildSettingsCallbackData("MEALS"));
+};
+
+export const buildTimezoneSettingsKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("✏️ Змінити часовий пояс", buildSettingsCallbackData("CHANGE_TIMEZONE"))
+    .row()
+    .text("⬅️ Назад", buildSettingsCallbackData("CANCEL"));
+};
+
+export const buildTimezoneRegionKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("🇪🇺 Європа", buildTimezoneRegionCallbackData("EUROPE"))
+    .row()
+    .text("🌏 Азія", buildTimezoneRegionCallbackData("ASIA"))
+    .row()
+    .text("🇺🇸 Америка", buildTimezoneRegionCallbackData("AMERICA"))
+    .row()
+    .text("🌍 Інше", buildTimezoneRegionCallbackData("OTHER"));
+};
+
+export const buildTimezoneKeyboard = (region: TimezoneRegion): InlineKeyboard => {
+  const keyboard = new InlineKeyboard();
+
+  for (const option of TIMEZONE_OPTIONS_BY_REGION[region]) {
+    keyboard.text(option.label, buildTimezoneCallbackData(option.timezone)).row();
+  }
+
+  return keyboard;
 };
 
 export const buildProfileScreenKeyboard = (isEmpty: boolean): InlineKeyboard => {

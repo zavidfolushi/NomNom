@@ -16,12 +16,14 @@ import {
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
+import { getUserTimezone } from "@/lib/timezone.js";
 import {
   getMealById,
   markMealAsToday,
   markMealAsYesterday,
   updateMealType,
 } from "@/modules/meals/meal.service.js";
+import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 type MealCallbackAction =
@@ -100,7 +102,10 @@ const parseMealCallbackAction = (data: string): MealCallbackAction | null => {
   return null;
 };
 
-const applyMealCallbackAction = async (action: MealCallbackAction): Promise<Meal> => {
+const applyMealCallbackAction = async (
+  action: MealCallbackAction,
+  timezone: string,
+): Promise<Meal> => {
   if (action.kind === "mealType") {
     return updateMealType(action.mealId, action.mealType);
   }
@@ -109,7 +114,7 @@ const applyMealCallbackAction = async (action: MealCallbackAction): Promise<Meal
     return markMealAsToday(action.mealId);
   }
 
-  return markMealAsYesterday(action.mealId);
+  return markMealAsYesterday(action.mealId, timezone);
 };
 
 const updateMealMetadataKeyboard = async (
@@ -219,7 +224,9 @@ export const handleMealMetadataCallback = async (
       return;
     }
 
-    const updatedMeal = await applyMealCallbackAction(action);
+    const profile = await getUserProfile(user.id);
+    const timezone = getUserTimezone(profile);
+    const updatedMeal = await applyMealCallbackAction(action, timezone);
 
     if (action.kind === "mealDay") {
       await editMealFinalConfirmation(ctx, updatedMeal, action.day);

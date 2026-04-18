@@ -1,4 +1,5 @@
 import type { BotContext } from "@/bot/create-bot.js";
+import { promptTimezoneSelection } from "@/bot/handlers/profile-onboarding-handler.js";
 import {
   buildMainMenuKeyboard,
   buildProfileOnboardingIntroKeyboard,
@@ -8,6 +9,7 @@ import { clearSessionMode } from "@/bot/helpers/session-state.js";
 import {
   PROFILE_ONBOARDING_INTRO_MESSAGE,
   START_MESSAGE,
+  TIMEZONE_REQUIRED_MESSAGE,
 } from "@/bot/messages.js";
 import { getOrCreateUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
@@ -31,6 +33,12 @@ export const handleStart = async (ctx: BotContext): Promise<void> => {
     await ctx.reply(PROFILE_ONBOARDING_INTRO_MESSAGE, {
       reply_markup: buildProfileOnboardingIntroKeyboard(),
     });
+    return;
+  }
+
+  if (!profile.timezone) {
+    await ctx.reply(TIMEZONE_REQUIRED_MESSAGE);
+    await promptTimezoneSelection(ctx, telegramUserIdText);
     return;
   }
 

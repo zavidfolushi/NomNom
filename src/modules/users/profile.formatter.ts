@@ -1,6 +1,8 @@
 import type { Sex, UserProfile } from "@prisma/client";
 import { Sex as PrismaSex } from "@prisma/client";
 
+import { formatTimezoneLabel } from "@/lib/timezone.js";
+
 const EMPTY_VALUE = "—";
 
 const formatAge = (age: number | null | undefined): string => {
@@ -36,7 +38,8 @@ const hasAnyProfileData = (profile: UserProfile | null): boolean => {
     profile.age !== null ||
     profile.sex !== null ||
     profile.weightKg !== null ||
-    profile.heightCm !== null
+    profile.heightCm !== null ||
+    profile.timezone !== null
   );
 };
 
@@ -45,7 +48,8 @@ const isFullyFilled = (profile: UserProfile): boolean => {
     profile.age !== null &&
     profile.sex !== null &&
     profile.weightKg !== null &&
-    profile.heightCm !== null
+    profile.heightCm !== null &&
+    profile.timezone !== null
   );
 };
 
@@ -79,6 +83,7 @@ export const formatUserProfile = (profile: UserProfile | null): string => {
     `Стать: ${formatSex(profileData.sex)}`,
     `Вага: ${formatWeight(profileData.weightKg)}`,
     `Зріст: ${formatHeight(profileData.heightCm)}`,
+    `Часовий пояс: ${formatTimezoneLabel(profileData.timezone)}`,
   ];
 
   if (!isFullyFilled(profileData)) {

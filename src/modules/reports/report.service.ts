@@ -2,6 +2,12 @@ import type { Meal, MealType } from "@prisma/client";
 import { MealStatus, MealType as PrismaMealType } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma.js";
+import {
+  getLast7DaysRangeUtc,
+  getTodayRangeUtc,
+  getUserLocalNow,
+  getYesterdayRangeUtc,
+} from "@/lib/timezone.js";
 
 type NutritionTotals = {
   calories: number;
@@ -48,18 +54,6 @@ export type SevenDayAverageReport =
       hasEnoughData: true;
       totals: NutritionTotals;
     };
-
-const startOfToday = (): Date => {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
-};
-
-const addDays = (date: Date, days: number): Date => {
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + days);
-  return nextDate;
-};
 
 const isCompleteNutritionMeal = (meal: Meal): meal is CompleteNutritionMeal => {
   return (
@@ -189,27 +183,33 @@ const buildDayReport = async (
   };
 };
 
-export const getTodayReport = async (userId: string): Promise<DayReport> => {
-  const startDate = startOfToday();
+export const getTodayReport = async (
+  userId: string,
+  timezone: string,
+): Promise<DayReport> => {
+  const { startDate, endDate } = getTodayRangeUtc(timezone);
 
   return buildDayReport(
     userId,
     "📅 Сьогодні",
     "За сьогодні записів поки немає 🙏",
     startDate,
-    addDays(startDate, 1),
+    endDate,
   );
 };
 
-export const getYesterdayReport = async (userId: string): Promise<DayReport> => {
-  const today = startOfToday();
+export const getYesterdayReport = async (
+  userId: string,
+  timezone: string,
+): Promise<DayReport> => {
+  const { startDate, endDate } = getYesterdayRangeUtc(timezone);
 
   return buildDayReport(
     userId,
     "🌙 Вчора",
     "За вчора записів поки немає 🙏",
-    addDays(today, -1),
-    today,
+    startDate,
+    endDate,
   );
 };
 
@@ -223,12 +223,12 @@ const formatLocalDateKey = (date: Date): string => {
 
 export const getSevenDayAverageReport = async (
   userId: string,
+  timezone: string,
 ): Promise<SevenDayAverageReport> => {
-  const tomorrow = addDays(startOfToday(), 1);
-  const startDate = addDays(tomorrow, -7);
-  const meals = await getCompletedNutritionMealsBetween(userId, startDate, tomorrow);
+  const { startDate, endDate } = getLast7DaysRangeUtc(timezone);
+  const meals = await getCompletedNutritionMealsBetween(userId, startDate, endDate);
   const uniqueDaysWithRecords = new Set(
-    meals.map((meal) => formatLocalDateKey(meal.consumedAt)),
+    meals.map((meal) => formatLocalDateKey(getUserLocalNow(timezone, meal.consumedAt))),
   );
 
   if (uniqueDaysWithRecords.size < 5) {

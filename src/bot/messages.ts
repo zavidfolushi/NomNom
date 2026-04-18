@@ -15,7 +15,20 @@ export const STATS_MENU_MESSAGE = "📊 Статистика";
 
 export const SETTINGS_MESSAGE = "⚙️ Налаштування";
 
+export const SETTINGS_MEAL_MANAGEMENT_MESSAGE = "🗑 Керування записами";
+
 export const SETTINGS_NO_MEALS_MESSAGE = "Немає записів для видалення 🙏";
+
+export const SETTINGS_TIMEZONE_MESSAGE = "🌍 Поточний часовий пояс";
+
+export const TIMEZONE_REQUIRED_MESSAGE = [
+  "Спочатку вкажи часовий пояс 🌍",
+  "Це потрібно для правильного підрахунку статистики.",
+].join("\n");
+
+export const TIMEZONE_REGION_QUESTION = "🌍 Де ти зараз?";
+
+export const TIMEZONE_UPDATED_MESSAGE = "Часовий пояс оновлено ✅";
 
 export const SETTINGS_DELETE_LAST_SUCCESS_MESSAGE = "Останній запис видалено ✅";
 

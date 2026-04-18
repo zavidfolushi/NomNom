@@ -1,12 +1,15 @@
 import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildBackToMainMenuKeyboard,
+  buildMealManagementKeyboard,
   buildMainMenuKeyboard,
   buildProfileScreenKeyboard,
   buildSettingsConfirmationKeyboard,
-  buildSettingsKeyboard,
+  buildSettingsMenuKeyboard,
   buildStartAgainKeyboard,
   buildStatsMenuKeyboard,
+  buildTimezoneRegionKeyboard,
+  buildTimezoneSettingsKeyboard,
   MENU_CALLBACK_PREFIX,
   SETTINGS_CALLBACK_PREFIX,
   STATS_CALLBACK_PREFIX,
@@ -21,6 +24,7 @@ import {
 import {
   clearSessionMode,
   setSessionMode,
+  startTimezoneSession,
 } from "@/bot/helpers/session-state.js";
 import {
   ADD_ENTRY_MESSAGE,
@@ -33,11 +37,18 @@ import {
   SETTINGS_CLEAR_YESTERDAY_SUCCESS_MESSAGE,
   SETTINGS_DELETE_FALLBACK_MESSAGE,
   SETTINGS_DELETE_LAST_SUCCESS_MESSAGE,
+  SETTINGS_MEAL_MANAGEMENT_MESSAGE,
   SETTINGS_MESSAGE,
   SETTINGS_NO_MEALS_MESSAGE,
+  SETTINGS_TIMEZONE_MESSAGE,
   STATS_MENU_MESSAGE,
+  TIMEZONE_REGION_QUESTION,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
+import {
+  formatTimezoneLabel,
+  getUserTimezone,
+} from "@/lib/timezone.js";
 import {
   deleteLatestMeal,
   deleteTodayMeals,
@@ -102,6 +113,9 @@ const parseStatsAction = (value: string): StatsAction | null => {
 
 const parseSettingsAction = (value: string): SettingsAction | null => {
   switch (value) {
+    case "MEALS":
+    case "TIMEZONE":
+    case "CHANGE_TIMEZONE":
     case "DELETE_LAST":
     case "CLEAR_TODAY":
     case "CLEAR_TODAY_CONFIRM":
@@ -154,12 +168,24 @@ const editStatsMenu = async (ctx: BotContext): Promise<void> => {
   });
 };
 
-const editSettingsMenu = async (ctx: BotContext, userId: string): Promise<void> => {
-  const availability = await getMealDeleteAvailability(userId);
-  const message = availability.hasMeals ? SETTINGS_MESSAGE : SETTINGS_NO_MEALS_MESSAGE;
+const editSettingsMenu = async (ctx: BotContext): Promise<void> => {
+  await ctx.editMessageText(SETTINGS_MESSAGE, {
+    reply_markup: buildSettingsMenuKeyboard(),
+  });
+};
+
+const editMealManagementMenu = async (
+  ctx: BotContext,
+  userId: string,
+  timezone: string,
+): Promise<void> => {
+  const availability = await getMealDeleteAvailability(userId, timezone);
+  const message = availability.hasMeals
+    ? SETTINGS_MEAL_MANAGEMENT_MESSAGE
+    : SETTINGS_NO_MEALS_MESSAGE;
 
   await ctx.editMessageText(message, {
-    reply_markup: buildSettingsKeyboard(availability),
+    reply_markup: buildMealManagementKeyboard(availability),
   });
 };
 
@@ -195,8 +221,7 @@ const handleMainMenuAction = async (
   }
 
   if (action === "SETTINGS") {
-    const user = await getOrCreateUser(telegramUserId);
-    await editSettingsMenu(ctx, user.id);
+    await editSettingsMenu(ctx);
     return;
   }
 
@@ -223,10 +248,41 @@ const handleMainMenuAction = async (
 const handleSettingsAction = async (
   ctx: BotContext,
   userId: string,
+  telegramUserId: string,
   action: SettingsAction,
 ): Promise<void> => {
   if (action === "CANCEL") {
-    await editSettingsMenu(ctx, userId);
+    await editSettingsMenu(ctx);
+    return;
+  }
+
+  const profile = await getUserProfile(userId);
+  const timezone = getUserTimezone(profile);
+
+  if (action === "MEALS") {
+    await editMealManagementMenu(ctx, userId, timezone);
+    return;
+  }
+
+  if (action === "TIMEZONE") {
+    await ctx.editMessageText(
+      [
+        SETTINGS_TIMEZONE_MESSAGE,
+        "",
+        formatTimezoneLabel(timezone),
+      ].join("\n"),
+      {
+        reply_markup: buildTimezoneSettingsKeyboard(),
+      },
+    );
+    return;
+  }
+
+  if (action === "CHANGE_TIMEZONE") {
+    startTimezoneSession(telegramUserId);
+    await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
+      reply_markup: buildTimezoneRegionKeyboard(),
+    });
     return;
   }
 
@@ -258,8 +314,8 @@ const handleSettingsAction = async (
 
   const deletedCount =
     action === "CLEAR_TODAY_CONFIRM"
-      ? await deleteTodayMeals(userId)
-      : await deleteYesterdayMeals(userId);
+      ? await deleteTodayMeals(userId, timezone)
+      : await deleteYesterdayMeals(userId, timezone);
   const successMessage =
     action === "CLEAR_TODAY_CONFIRM"
       ? SETTINGS_CLEAR_TODAY_SUCCESS_MESSAGE
@@ -283,22 +339,25 @@ const handleStatsAction = async (
     return;
   }
 
+  const profile = await getUserProfile(userId);
+  const timezone = getUserTimezone(profile);
+
   if (action === "TODAY") {
-    await ctx.editMessageText(formatDayReport(await getTodayReport(userId)), {
+    await ctx.editMessageText(formatDayReport(await getTodayReport(userId, timezone)), {
       reply_markup: buildStatsMenuKeyboard(),
     });
     return;
   }
 
   if (action === "YESTERDAY") {
-    await ctx.editMessageText(formatDayReport(await getYesterdayReport(userId)), {
+    await ctx.editMessageText(formatDayReport(await getYesterdayReport(userId, timezone)), {
       reply_markup: buildStatsMenuKeyboard(),
     });
     return;
   }
 
   await ctx.editMessageText(
-    formatSevenDayAverageReport(await getSevenDayAverageReport(userId)),
+    formatSevenDayAverageReport(await getSevenDayAverageReport(userId, timezone)),
     {
       reply_markup: buildStatsMenuKeyboard(),
     },
@@ -331,7 +390,7 @@ export const handleMenuCallback = async (ctx: BotContext): Promise<void> => {
       await handleStatsAction(ctx, user.id, action.action);
     } else {
       const user = await getOrCreateUser(telegramUserIdText);
-      await handleSettingsAction(ctx, user.id, action.action);
+      await handleSettingsAction(ctx, user.id, telegramUserIdText, action.action);
     }
 
     await ctx.answerCallbackQuery();

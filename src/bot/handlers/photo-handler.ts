@@ -1,4 +1,7 @@
+import type { User } from "@prisma/client";
+
 import type { BotContext } from "@/bot/create-bot.js";
+import { promptTimezoneSelection } from "@/bot/handlers/profile-onboarding-handler.js";
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import { clearSessionMode, getSessionMode } from "@/bot/helpers/session-state.js";
 import {
@@ -7,6 +10,7 @@ import {
   INVALID_FOOD_INPUT_MESSAGE,
   PHOTO_AI_PROCESSING_FALLBACK_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
+  TIMEZONE_REQUIRED_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
 import { deleteLoadingMessage } from "@/bot/helpers/delete-loading-message.js";
@@ -18,6 +22,7 @@ import { logger } from "@/lib/logger.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { parseFoodFromPhoto } from "@/modules/ai/food-parser.service.js";
 import { completeMeal, createMeal, failMeal } from "@/modules/meals/meal.service.js";
+import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 const replyWithPhotoFallback = async (ctx: BotContext): Promise<void> => {
@@ -88,6 +93,29 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
+  let user: User;
+
+  try {
+    user = await getOrCreateUser(telegramUserIdText);
+    const profile = await getUserProfile(user.id);
+
+    if (!profile?.timezone) {
+      await ctx.reply(TIMEZONE_REQUIRED_MESSAGE);
+      await promptTimezoneSelection(ctx, telegramUserIdText);
+      return;
+    }
+  } catch (error: unknown) {
+    logger.error("Timezone guard failed", {
+      event: "timezone.guard.failed",
+      error,
+      telegramUserId,
+      source: "photo",
+    });
+
+    await ctx.reply(USER_PROCESSING_FALLBACK_MESSAGE);
+    return;
+  }
+
   await deleteStoredHelperMessage(ctx, telegramUserIdText);
   clearSessionMode(telegramUserIdText);
 
@@ -96,7 +124,6 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
   let userId: string | null = null;
 
   try {
-    const user = await getOrCreateUser(telegramUserIdText);
     userId = user.id;
 
     const meal = await createMeal({

@@ -2,18 +2,26 @@ import type { Sex } from "@prisma/client";
 
 type SessionMode = "idle" | "awaiting_food" | "onboarding";
 
-export type OnboardingStep = "age" | "sex" | "weightKg" | "heightCm";
+export type OnboardingStep =
+  | "age"
+  | "sex"
+  | "weightKg"
+  | "heightCm"
+  | "timezoneRegion"
+  | "timezone";
 
 export type ProfileDraft = {
   age?: number;
   sex?: Sex;
   weightKg?: number;
   heightCm?: number;
+  timezone?: string;
 };
 
 type OnboardingSession = {
   step: OnboardingStep;
   draft: ProfileDraft;
+  flow: "profile" | "timezone";
 };
 
 const sessionModeByTelegramUserId = new Map<string, SessionMode>();
@@ -41,6 +49,16 @@ export const startOnboardingSession = (telegramUserId: string): void => {
   onboardingSessionByTelegramUserId.set(telegramUserId, {
     step: "age",
     draft: {},
+    flow: "profile",
+  });
+};
+
+export const startTimezoneSession = (telegramUserId: string): void => {
+  sessionModeByTelegramUserId.set(telegramUserId, "onboarding");
+  onboardingSessionByTelegramUserId.set(telegramUserId, {
+    step: "timezoneRegion",
+    draft: {},
+    flow: "timezone",
   });
 };
 

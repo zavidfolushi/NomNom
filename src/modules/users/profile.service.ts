@@ -7,6 +7,7 @@ export type CompleteUserProfileInput = {
   sex: Sex;
   weightKg: number;
   heightCm: number;
+  timezone: string;
 };
 
 export const getOrCreateUserProfile = async (
@@ -53,6 +54,7 @@ export const completeUserProfile = async (
       sex: input.sex,
       weightKg: input.weightKg,
       heightCm: input.heightCm,
+      timezone: input.timezone,
       isProfileCompleted: true,
     },
     update: {
@@ -60,7 +62,26 @@ export const completeUserProfile = async (
       sex: input.sex,
       weightKg: input.weightKg,
       heightCm: input.heightCm,
+      timezone: input.timezone,
       isProfileCompleted: true,
+    },
+  });
+};
+
+export const updateUserTimezone = async (
+  userId: string,
+  timezone: string,
+): Promise<UserProfile> => {
+  return prisma.userProfile.upsert({
+    where: {
+      userId,
+    },
+    create: {
+      userId,
+      timezone,
+    },
+    update: {
+      timezone,
     },
   });
 };

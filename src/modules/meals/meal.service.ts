@@ -2,6 +2,11 @@ import type { Meal } from "@prisma/client";
 import { MealStatus, MealType } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma.js";
+import {
+  getTodayRangeUtc,
+  getYesterdayMiddayUtc,
+  getYesterdayRangeUtc,
+} from "@/lib/timezone.js";
 import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
 
 type CreateMealInput = {
@@ -23,25 +28,6 @@ type CompleteMealInput = Pick<
 
 const roundNutritionValue = (value: number): number => {
   return Math.round(value);
-};
-
-const getYesterdayMidday = (): Date => {
-  const date = new Date();
-  date.setDate(date.getDate() - 1);
-  date.setHours(12, 0, 0, 0);
-  return date;
-};
-
-const startOfToday = (): Date => {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
-};
-
-const addDays = (date: Date, days: number): Date => {
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + days);
-  return nextDate;
 };
 
 const countMealsBetween = async (
@@ -145,13 +131,16 @@ export const markMealAsToday = async (mealId: string): Promise<Meal> => {
   });
 };
 
-export const markMealAsYesterday = async (mealId: string): Promise<Meal> => {
+export const markMealAsYesterday = async (
+  mealId: string,
+  timezone: string,
+): Promise<Meal> => {
   return prisma.meal.update({
     where: {
       id: mealId,
     },
     data: {
-      consumedAt: getYesterdayMidday(),
+      consumedAt: getYesterdayMiddayUtc(timezone),
       consumedDayConfirmed: true,
     },
   });
@@ -159,16 +148,18 @@ export const markMealAsYesterday = async (mealId: string): Promise<Meal> => {
 
 export const getMealDeleteAvailability = async (
   userId: string,
+  timezone: string,
 ): Promise<MealDeleteAvailability> => {
-  const today = startOfToday();
+  const today = getTodayRangeUtc(timezone);
+  const yesterday = getYesterdayRangeUtc(timezone);
   const [allMealsCount, todayMealsCount, yesterdayMealsCount] = await Promise.all([
     prisma.meal.count({
       where: {
         userId,
       },
     }),
-    countMealsBetween(userId, today, addDays(today, 1)),
-    countMealsBetween(userId, addDays(today, -1), today),
+    countMealsBetween(userId, today.startDate, today.endDate),
+    countMealsBetween(userId, yesterday.startDate, yesterday.endDate),
   ]);
 
   return {
@@ -205,15 +196,18 @@ export const deleteLatestMeal = async (userId: string): Promise<boolean> => {
   return result.count > 0;
 };
 
-export const deleteTodayMeals = async (userId: string): Promise<number> => {
-  const today = startOfToday();
+export const deleteTodayMeals = async (
+  userId: string,
+  timezone: string,
+): Promise<number> => {
+  const { startDate, endDate } = getTodayRangeUtc(timezone);
 
   const result = await prisma.meal.deleteMany({
     where: {
       userId,
       consumedAt: {
-        gte: today,
-        lt: addDays(today, 1),
+        gte: startDate,
+        lt: endDate,
       },
     },
   });
@@ -221,15 +215,18 @@ export const deleteTodayMeals = async (userId: string): Promise<number> => {
   return result.count;
 };
 
-export const deleteYesterdayMeals = async (userId: string): Promise<number> => {
-  const today = startOfToday();
+export const deleteYesterdayMeals = async (
+  userId: string,
+  timezone: string,
+): Promise<number> => {
+  const { startDate, endDate } = getYesterdayRangeUtc(timezone);
 
   const result = await prisma.meal.deleteMany({
     where: {
       userId,
       consumedAt: {
-        gte: addDays(today, -1),
-        lt: today,
+        gte: startDate,
+        lt: endDate,
       },
     },
   });

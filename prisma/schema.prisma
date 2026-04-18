@@ -59,6 +59,7 @@ model UserProfile {
   sex                Sex?
   weightKg           Float?
   heightCm           Int?
+  timezone           String?
   isProfileCompleted Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

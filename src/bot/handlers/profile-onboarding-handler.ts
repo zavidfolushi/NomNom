@@ -4,6 +4,9 @@ import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildMainMenuKeyboard,
   buildProfileSexKeyboard,
+  buildSettingsMenuKeyboard,
+  buildTimezoneKeyboard,
+  buildTimezoneRegionKeyboard,
   PROFILE_CALLBACK_PREFIX,
   type ProfileAction,
 } from "@/bot/helpers/menu-keyboard.js";
@@ -11,6 +14,7 @@ import {
   clearSessionMode,
   getOnboardingSession,
   startOnboardingSession,
+  startTimezoneSession,
   updateOnboardingSession,
   type OnboardingStep,
   type ProfileDraft,
@@ -28,9 +32,19 @@ import {
   PROFILE_ONBOARDING_SKIPPED_MESSAGE,
   PROFILE_SEX_QUESTION,
   PROFILE_WEIGHT_QUESTION,
+  SETTINGS_MESSAGE,
+  TIMEZONE_REGION_QUESTION,
+  TIMEZONE_UPDATED_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
-import { completeUserProfile } from "@/modules/users/profile.service.js";
+import {
+  isValidTimezone,
+  type TimezoneRegion,
+} from "@/lib/timezone.js";
+import {
+  completeUserProfile,
+  updateUserTimezone,
+} from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 type ProfileCallbackAction =
@@ -43,6 +57,14 @@ type ProfileCallbackAction =
   | {
       kind: "sex";
       sex: Sex;
+    }
+  | {
+      kind: "timezoneRegion";
+      region: TimezoneRegion;
+    }
+  | {
+      kind: "timezone";
+      timezone: string;
     };
 
 const parseProfileAction = (value: string): ProfileAction | null => {
@@ -62,6 +84,26 @@ const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null 
 
   if (prefix !== PROFILE_CALLBACK_PREFIX || !value) {
     return null;
+  }
+
+  if (value.startsWith("TIMEZONE_REGION_")) {
+    const region = value.replace("TIMEZONE_REGION_", "");
+
+    switch (region) {
+      case "EUROPE":
+      case "ASIA":
+      case "AMERICA":
+      case "OTHER":
+        return { kind: "timezoneRegion", region };
+      default:
+        return null;
+    }
+  }
+
+  if (value.startsWith("TIMEZONE_")) {
+    const timezone = value.replace("TIMEZONE_", "");
+
+    return isValidTimezone(timezone) ? { kind: "timezone", timezone } : null;
   }
 
   const action = parseProfileAction(value);
@@ -133,6 +175,10 @@ const getNextStep = (step: OnboardingStep): OnboardingStep | null => {
     case "weightKg":
       return "heightCm";
     case "heightCm":
+      return "timezoneRegion";
+    case "timezoneRegion":
+      return "timezone";
+    case "timezone":
       return null;
   }
 };
@@ -158,7 +204,14 @@ const askStepQuestion = async (
     return;
   }
 
-  await ctx.reply(PROFILE_HEIGHT_QUESTION);
+  if (step === "heightCm") {
+    await ctx.reply(PROFILE_HEIGHT_QUESTION);
+    return;
+  }
+
+  await ctx.reply(TIMEZONE_REGION_QUESTION, {
+    reply_markup: buildTimezoneRegionKeyboard(),
+  });
 };
 
 const editToStepQuestion = async (
@@ -182,7 +235,14 @@ const editToStepQuestion = async (
     return;
   }
 
-  await ctx.editMessageText(PROFILE_HEIGHT_QUESTION);
+  if (step === "heightCm") {
+    await ctx.editMessageText(PROFILE_HEIGHT_QUESTION);
+    return;
+  }
+
+  await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
+    reply_markup: buildTimezoneRegionKeyboard(),
+  });
 };
 
 const isCompleteDraft = (
@@ -192,7 +252,8 @@ const isCompleteDraft = (
     draft.age !== undefined &&
     draft.sex !== undefined &&
     draft.weightKg !== undefined &&
-    draft.heightCm !== undefined
+    draft.heightCm !== undefined &&
+    draft.timezone !== undefined
   );
 };
 
@@ -218,6 +279,16 @@ const completeProfileFlow = async (
   await ctx.reply(PROFILE_COMPLETED_MESSAGE);
   await ctx.reply(MAIN_MENU_MESSAGE, {
     reply_markup: buildMainMenuKeyboard(),
+  });
+};
+
+export const promptTimezoneSelection = async (
+  ctx: BotContext,
+  telegramUserId: string,
+): Promise<void> => {
+  startTimezoneSession(telegramUserId);
+  await ctx.reply(TIMEZONE_REGION_QUESTION, {
+    reply_markup: buildTimezoneRegionKeyboard(),
   });
 };
 
@@ -249,6 +320,7 @@ export const handleProfileTextInput = async (
 
     updateOnboardingSession(telegramUserId, {
       step: "sex",
+      flow: session.flow,
       draft: {
         ...session.draft,
         age,
@@ -268,6 +340,7 @@ export const handleProfileTextInput = async (
 
     updateOnboardingSession(telegramUserId, {
       step: "heightCm",
+      flow: session.flow,
       draft: {
         ...session.draft,
         weightKg,
@@ -277,16 +350,28 @@ export const handleProfileTextInput = async (
     return;
   }
 
-  const heightCm = parseIntegerInRange(text, 100, 250);
+  if (session.step === "heightCm") {
+    const heightCm = parseIntegerInRange(text, 100, 250);
 
-  if (heightCm === null) {
-    await ctx.reply(PROFILE_INVALID_HEIGHT_MESSAGE);
+    if (heightCm === null) {
+      await ctx.reply(PROFILE_INVALID_HEIGHT_MESSAGE);
+      return;
+    }
+
+    updateOnboardingSession(telegramUserId, {
+      step: "timezoneRegion",
+      flow: session.flow,
+      draft: {
+        ...session.draft,
+        heightCm,
+      },
+    });
+    await askStepQuestion(ctx, "timezoneRegion");
     return;
   }
 
-  await completeProfileFlow(ctx, telegramUserId, {
-    ...session.draft,
-    heightCm,
+  await ctx.reply(TIMEZONE_REGION_QUESTION, {
+    reply_markup: buildTimezoneRegionKeyboard(),
   });
 };
 
@@ -328,7 +413,47 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     const session = getOnboardingSession(telegramUserIdText);
 
-    if (!session || session.step !== "sex") {
+    if (!session) {
+      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
+    if (action.kind === "timezoneRegion") {
+      updateOnboardingSession(telegramUserIdText, {
+        ...session,
+        step: "timezone",
+      });
+
+      await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
+        reply_markup: buildTimezoneKeyboard(action.region),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "timezone") {
+      if (session.flow === "timezone") {
+        const user = await getOrCreateUser(telegramUserIdText);
+        await updateUserTimezone(user.id, action.timezone);
+        clearSessionMode(telegramUserIdText);
+
+        await ctx.editMessageText(TIMEZONE_UPDATED_MESSAGE);
+        await ctx.reply(SETTINGS_MESSAGE, {
+          reply_markup: buildSettingsMenuKeyboard(),
+        });
+        await ctx.answerCallbackQuery();
+        return;
+      }
+
+      await completeProfileFlow(ctx, telegramUserIdText, {
+        ...session.draft,
+        timezone: action.timezone,
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (session.step !== "sex" || action.kind !== "sex") {
       await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
       return;
     }
@@ -342,6 +467,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     updateOnboardingSession(telegramUserIdText, {
       step: nextStep,
+      flow: session.flow,
       draft: {
         ...session.draft,
         sex: action.sex,
