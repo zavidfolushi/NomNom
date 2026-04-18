@@ -1,7 +1,15 @@
 import type { Meal } from "@prisma/client";
 import { MealType } from "@prisma/client";
+import { GrammyError } from "grammy";
 
 import type { BotContext } from "@/bot/create-bot.js";
+import {
+  DRAFT_MEAL_CALLBACK_PREFIX,
+  DRAFT_MEAL_CONFIRM_ACTION,
+  DRAFT_MEAL_CORRECT_ACTION,
+  DRAFT_MEAL_DELETE_ACTION,
+  type DraftMealAction,
+} from "@/bot/helpers/draft-meal-keyboard.js";
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import {
   buildMealMetadataKeyboard,
@@ -9,8 +17,20 @@ import {
   MEAL_TYPE_CALLBACK_PREFIX,
   type MealDay,
 } from "@/bot/helpers/meal-metadata-keyboard.js";
-import { clearSessionMode } from "@/bot/helpers/session-state.js";
 import {
+  clearSessionMode,
+  getDraftMeal,
+  isDraftMealExpired,
+  setSessionMode,
+} from "@/bot/helpers/session-state.js";
+import {
+  confirmDraftMeal,
+  replyWithMealMetadata,
+} from "@/bot/helpers/process-food-input.js";
+import {
+  CORRECTION_PROMPT_MESSAGE,
+  DRAFT_MEAL_CANCELLED_MESSAGE,
+  DRAFT_MEAL_EXPIRED_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_SAVED_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
@@ -37,6 +57,25 @@ type MealCallbackAction =
       mealId: string;
       day: MealDay;
     };
+
+const parseDraftMealAction = (data: string): DraftMealAction | null => {
+  const [prefix, value] = data.split(":");
+
+  if (prefix !== DRAFT_MEAL_CALLBACK_PREFIX) {
+    return null;
+  }
+
+  switch (value) {
+    case DRAFT_MEAL_CORRECT_ACTION:
+      return DRAFT_MEAL_CORRECT_ACTION;
+    case DRAFT_MEAL_CONFIRM_ACTION:
+      return DRAFT_MEAL_CONFIRM_ACTION;
+    case DRAFT_MEAL_DELETE_ACTION:
+      return DRAFT_MEAL_DELETE_ACTION;
+    default:
+      return null;
+  }
+};
 
 const parseMealType = (value: string): MealType | null => {
   switch (value) {
@@ -117,20 +156,36 @@ const applyMealCallbackAction = async (
   return markMealAsYesterday(action.mealId, timezone);
 };
 
+const isTelegramMessageNotModifiedError = (error: unknown): boolean => {
+  return (
+    error instanceof GrammyError &&
+    error.error_code === 400 &&
+    error.description.includes("message is not modified")
+  );
+};
+
 const updateMealMetadataKeyboard = async (
   ctx: BotContext,
   meal: Meal,
 ): Promise<void> => {
   const keyboard = buildMealMetadataKeyboard(meal);
 
-  if (keyboard) {
-    await ctx.editMessageReplyMarkup({
-      reply_markup: keyboard,
-    });
-    return;
-  }
+  try {
+    if (keyboard) {
+      await ctx.editMessageReplyMarkup({
+        reply_markup: keyboard,
+      });
+      return;
+    }
 
-  await ctx.editMessageReplyMarkup();
+    await ctx.editMessageReplyMarkup();
+  } catch (error: unknown) {
+    if (isTelegramMessageNotModifiedError(error)) {
+      return;
+    }
+
+    throw error;
+  }
 };
 
 const formatMealTypeLabel = (mealType: MealType): string => {
@@ -188,6 +243,107 @@ const editMealFinalConfirmation = async (
       `✅ ${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
     ].join("\n"),
   );
+};
+
+const returnToMenuAfterMissingDraft = async (
+  ctx: BotContext,
+  telegramUserId: number,
+): Promise<void> => {
+  clearSessionMode(String(telegramUserId));
+  await ctx.reply(MAIN_MENU_MESSAGE, {
+    reply_markup: buildMainMenuKeyboard(),
+  });
+};
+
+export const handleDraftMealCallback = async (
+  ctx: BotContext,
+): Promise<void> => {
+  const data = ctx.callbackQuery?.data;
+  const telegramUserId = ctx.callbackQuery?.from.id;
+
+  if (!data || !telegramUserId) {
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  const action = parseDraftMealAction(data);
+
+  if (!action) {
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  const telegramUserIdText = String(telegramUserId);
+  const draftMeal = getDraftMeal(telegramUserIdText);
+
+  if (!draftMeal) {
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+    return;
+  }
+
+  if (isDraftMealExpired(draftMeal)) {
+    clearSessionMode(telegramUserIdText);
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+    await ctx.reply(DRAFT_MEAL_EXPIRED_MESSAGE, {
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
+  if (action === DRAFT_MEAL_CORRECT_ACTION) {
+    if (draftMeal.data.correctionUsed) {
+      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+      return;
+    }
+
+    setSessionMode(telegramUserIdText, "awaiting_correction");
+    await ctx.editMessageReplyMarkup();
+    await ctx.reply(CORRECTION_PROMPT_MESSAGE);
+    await ctx.answerCallbackQuery();
+    return;
+  }
+
+  if (action === DRAFT_MEAL_DELETE_ACTION) {
+    clearSessionMode(telegramUserIdText);
+    await ctx.editMessageReplyMarkup();
+    await ctx.reply(DRAFT_MEAL_CANCELLED_MESSAGE, {
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    await ctx.answerCallbackQuery();
+    return;
+  }
+
+  try {
+    const confirmedDraftMeal = await confirmDraftMeal(
+      telegramUserIdText,
+      telegramUserId,
+    );
+
+    if (!confirmedDraftMeal) {
+      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+      return;
+    }
+
+    await ctx.editMessageReplyMarkup();
+    await replyWithMealMetadata(
+      ctx,
+      confirmedDraftMeal.parsed,
+      confirmedDraftMeal.meal,
+    );
+    await ctx.answerCallbackQuery(MEAL_METADATA_SAVED_MESSAGE);
+  } catch (error: unknown) {
+    logger.error("Draft meal callback failed", {
+      event: "draft_meal.callback.failed",
+      error,
+      telegramUserId,
+      action,
+    });
+
+    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+  }
 };
 
 export const handleMealMetadataCallback = async (

@@ -63,6 +63,29 @@ export const createMeal = async ({ userId, fileId, text }: CreateMealInput): Pro
   });
 };
 
+export const createCompletedMeal = async (
+  { userId, fileId, text }: CreateMealInput,
+  nutritionData: CompleteMealInput,
+): Promise<Meal> => {
+  return prisma.meal.create({
+    data: {
+      userId,
+      fileId,
+      text,
+      estimatedCalories: roundNutritionValue(nutritionData.estimatedCalories),
+      proteinGrams: roundNutritionValue(nutritionData.proteinGrams),
+      fatGrams: roundNutritionValue(nutritionData.fatGrams),
+      carbGrams: roundNutritionValue(nutritionData.carbGrams),
+      mealLabel: nutritionData.mealLabel,
+      confidence: nutritionData.confidence,
+      notes: nutritionData.notes,
+      status: MealStatus.COMPLETED,
+      consumedAt: new Date(),
+      consumedDayConfirmed: false,
+    },
+  });
+};
+
 export const completeMeal = async (
   mealId: string,
   nutritionData: CompleteMealInput,

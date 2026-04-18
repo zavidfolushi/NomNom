@@ -114,6 +114,28 @@ export const PHOTO_PROCESSING_FALLBACK_MESSAGE =
 
 export const ANALYSIS_LOADING_MESSAGE = "⏳ Аналізую...";
 
+export const CORRECTION_PROMPT_MESSAGE = [
+  "Опиши, що потрібно уточнити 🙏",
+  "",
+  "Наприклад:",
+  "• не було масла",
+  "• страва була запечена",
+  "• порція була менша",
+].join("\n");
+
+export const INVALID_CORRECTION_MESSAGE =
+  "Опиши, що саме потрібно уточнити 🙏";
+
+export const CORRECTION_APPLIED_MESSAGE =
+  "Оновлено з урахуванням уточнення ✏️";
+
+export const DRAFT_MEAL_CANCELLED_MESSAGE = "Запис скасовано 🙏";
+
+export const DRAFT_MEAL_EXPIRED_MESSAGE = [
+  "Сесія застаріла 🙏",
+  "Спробуй ще раз",
+].join("\n");
+
 export const IDLE_INPUT_MESSAGE = "Обери дію в меню, щоб почати.";
 
 export const USER_PROCESSING_FALLBACK_MESSAGE =

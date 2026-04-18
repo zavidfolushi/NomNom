@@ -7,4 +7,5 @@ export type FoodParseResult = z.infer<typeof foodParseResultSchema>;
 export type ParseFoodFromPhotoInput = {
   imageUrl: string;
   caption?: string;
+  correctionText?: string;
 };

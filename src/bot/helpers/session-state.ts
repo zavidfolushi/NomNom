@@ -1,8 +1,11 @@
 import type { Sex } from "@prisma/client";
 
-type SessionMode = "idle" | "awaiting_food" | "onboarding";
+import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
+
+type SessionMode = "idle" | "awaiting_food" | "awaiting_correction" | "onboarding";
 
 const PENDING_ACTION_TTL_MS = 5 * 60 * 1000;
+const DRAFT_MEAL_TTL_MS = 10 * 60 * 1000;
 
 export type PendingFoodAction =
   | {
@@ -21,6 +24,48 @@ export type PendingFoodAction =
         fileId: string;
         caption?: string;
       };
+    };
+
+export type DraftMeal =
+  | {
+      type: "draft_meal";
+      data: {
+        kind: "text";
+        text: string;
+        parsed: FoodParseResult;
+        correctionText?: string | null;
+        correctionUsed: boolean;
+        createdAt: number;
+      };
+    }
+  | {
+      type: "draft_meal";
+      data: {
+        kind: "photo";
+        fileId: string;
+        caption?: string;
+        parsed: FoodParseResult;
+        correctionText?: string | null;
+        correctionUsed: boolean;
+        createdAt: number;
+      };
+    };
+
+export type DraftMealInput =
+  | {
+      kind: "text";
+      text: string;
+      parsed: FoodParseResult;
+      correctionText?: string | null;
+      correctionUsed: boolean;
+    }
+  | {
+      kind: "photo";
+      fileId: string;
+      caption?: string;
+      parsed: FoodParseResult;
+      correctionText?: string | null;
+      correctionUsed: boolean;
     };
 
 type PendingFoodActionInput =
@@ -65,6 +110,7 @@ type OnboardingSession = {
 const sessionModeByTelegramUserId = new Map<string, SessionMode>();
 const onboardingSessionByTelegramUserId = new Map<string, OnboardingSession>();
 const pendingActionByTelegramUserId = new Map<string, PendingFoodAction>();
+const draftMealByTelegramUserId = new Map<string, DraftMeal>();
 
 export const getSessionMode = (telegramUserId: string): SessionMode => {
   return sessionModeByTelegramUserId.get(telegramUserId) ?? "idle";
@@ -159,8 +205,61 @@ export const clearPendingAction = (telegramUserId: string): void => {
   pendingActionByTelegramUserId.delete(telegramUserId);
 };
 
+export const setDraftMeal = (
+  telegramUserId: string,
+  draftMealInput: DraftMealInput,
+): DraftMeal => {
+  const draftMeal: DraftMeal =
+    draftMealInput.kind === "text"
+      ? {
+          type: "draft_meal",
+          data: {
+            ...draftMealInput,
+            createdAt: Date.now(),
+          },
+        }
+      : {
+          type: "draft_meal",
+          data: {
+            ...draftMealInput,
+            createdAt: Date.now(),
+          },
+        };
+
+  draftMealByTelegramUserId.set(telegramUserId, draftMeal);
+  return draftMeal;
+};
+
+export const getDraftMeal = (telegramUserId: string): DraftMeal | null => {
+  return draftMealByTelegramUserId.get(telegramUserId) ?? null;
+};
+
+export const clearDraftMeal = (telegramUserId: string): void => {
+  draftMealByTelegramUserId.delete(telegramUserId);
+};
+
+export const isDraftMealExpired = (
+  draftMeal: DraftMeal,
+  now = Date.now(),
+): boolean => {
+  return now - draftMeal.data.createdAt > DRAFT_MEAL_TTL_MS;
+};
+
+export const clearExpiredDraftMeal = (telegramUserId: string): boolean => {
+  const draftMeal = draftMealByTelegramUserId.get(telegramUserId);
+
+  if (!draftMeal || !isDraftMealExpired(draftMeal)) {
+    return false;
+  }
+
+  sessionModeByTelegramUserId.delete(telegramUserId);
+  draftMealByTelegramUserId.delete(telegramUserId);
+  return true;
+};
+
 export const clearSessionMode = (telegramUserId: string): void => {
   sessionModeByTelegramUserId.delete(telegramUserId);
   onboardingSessionByTelegramUserId.delete(telegramUserId);
   pendingActionByTelegramUserId.delete(telegramUserId);
+  draftMealByTelegramUserId.delete(telegramUserId);
 };

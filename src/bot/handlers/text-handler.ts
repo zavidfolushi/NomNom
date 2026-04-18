@@ -4,13 +4,18 @@ import {
   promptTimezoneSelection,
 } from "@/bot/handlers/profile-onboarding-handler.js";
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
-import { processFoodTextInput } from "@/bot/helpers/process-food-input.js";
+import {
+  processFoodCorrectionInput,
+  processFoodTextInput,
+} from "@/bot/helpers/process-food-input.js";
 import {
   getSessionMode,
   setPendingAction,
 } from "@/bot/helpers/session-state.js";
 import {
   IDLE_INPUT_MESSAGE,
+  DRAFT_MEAL_EXPIRED_MESSAGE,
+  INVALID_CORRECTION_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
   TIMEZONE_REQUIRED_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
@@ -43,14 +48,43 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
     return;
   }
 
+  const trimmedText = text.trim();
+
+  if (sessionMode === "awaiting_correction") {
+    if (!isValidFoodText(trimmedText)) {
+      await ctx.reply(INVALID_CORRECTION_MESSAGE);
+      return;
+    }
+
+    const correctionResult = await processFoodCorrectionInput(
+      ctx,
+      telegramUserIdText,
+      telegramUserId,
+      trimmedText,
+    );
+
+    if (correctionResult === "expired") {
+      await ctx.reply(DRAFT_MEAL_EXPIRED_MESSAGE, {
+        reply_markup: buildMainMenuKeyboard(),
+      });
+      return;
+    }
+
+    if (correctionResult === "missing") {
+      await ctx.reply(IDLE_INPUT_MESSAGE, {
+        reply_markup: buildMainMenuKeyboard(),
+      });
+    }
+
+    return;
+  }
+
   if (sessionMode !== "awaiting_food") {
     await ctx.reply(IDLE_INPUT_MESSAGE, {
       reply_markup: buildMainMenuKeyboard(),
     });
     return;
   }
-
-  const trimmedText = text.trim();
 
   if (!isValidFoodText(trimmedText)) {
     await ctx.reply(INVALID_FOOD_INPUT_MESSAGE);

@@ -117,29 +117,53 @@ Do NOT give health advice, goals, comparisons, or suggestions.
 - English in user-facing fields
 `.trim();
 
-const buildTextPrompt = (inputText: string): string => {
+const buildCorrectionPrompt = (
+  correctionText: string | undefined,
+): string[] => {
+  if (!correctionText?.trim()) {
+    return [];
+  }
+
   return [
-    "Оціни їжу за текстовим описом користувача.",
-    "Врахуй реалістичні порції, спосіб приготування, можливі олії, соуси, хліб, десерти, начинки та додатки.",
-    "Якщо опис неповний, зроби практичну оцінку без оптимістичного заниження.",
     "",
-    `Опис користувача: ${inputText}`,
+    "# USER CORRECTION",
+    "The user is correcting a previous estimate. This correction overrides any conflicting assumptions from the image, caption, or earlier context.",
+    "Re-run the full estimation METHOD with this correction applied — do not just add or subtract from the previous result.",
+    "If the correction specifies a component, portion, exclusion, or cooking method, propagate it through all affected components and recompute totals.",
+    `User correction (Ukrainian): ${correctionText}`,
+  ];
+};
+
+const buildTextPrompt = (
+  inputText: string,
+  correctionText?: string,
+): string => {
+  return [
+    "# INPUT TYPE: TEXT ONLY",
+    "No image is provided. Estimate based on the user's description alone.",
+    "If the description is incomplete (missing portion, cooking method, sides, drinks, sauces), apply the PORTION ANCHORS, HIDDEN CALORIE RULES, and UNCERTAINTY POLICY from your instructions.",
+    "",
+    `User description (Ukrainian): ${inputText}`,
+    ...buildCorrectionPrompt(correctionText),
   ].join("\n");
 };
 
-const buildPhotoPrompt = (caption: string | undefined): string => {
-  const captionText = caption?.trim()
-    ? caption
-    : "Користувач не додав уточнення.";
+const buildPhotoPrompt = (
+  caption: string | undefined,
+  correctionText?: string,
+): string => {
+  const hasCaption = Boolean(caption?.trim());
+  const captionText = hasCaption ? caption : "(no caption provided)";
 
   return [
-    "Оціни їжу на фото разом з уточненням користувача.",
-    "Фото показує видимі компоненти, а текст користувача є сильним сигналом для порції, розміру, складу або того, скільки було з'їдено.",
-    "Якщо користувач написав, що з'їв половину, третину або іншу частку, застосуй цю частку до всіх релевантних їстівних компонентів на фото, якщо не сказано інакше.",
-    "Не ігноруй видимі десерти, соуси, креми, сир, олію, масло, заправки, топінги, хліб або напої.",
-    "Якщо страва складна або ресторанна, оцінюй її за реалістичною калорійністю, а не як прості низькокалорійні інгредієнти.",
+    hasCaption ? "# INPUT TYPE: IMAGE + TEXT" : "# INPUT TYPE: IMAGE ONLY",
+    "The image shows visible components of the meal. Decompose and estimate each component according to your instructions.",
+    hasCaption
+      ? "The user's caption is a strong signal for portion, composition, or how much was actually consumed. Apply the USER TEXT OVERRIDES IMAGE and PARTIAL CONSUMPTION rules when the caption conflicts with the image."
+      : "No caption was provided. Base your estimate on the image, PORTION ANCHORS, and IMAGE PORTION HEURISTIC.",
     "",
-    `Уточнення користувача: ${captionText}`,
+    `User caption (Ukrainian): ${captionText}`,
+    ...buildCorrectionPrompt(correctionText),
   ].join("\n");
 };
 
@@ -171,11 +195,13 @@ const parseFoodResponse = (
 
 export const parseFoodFromText = async (
   inputText: string,
+  correctionText?: string,
 ): Promise<FoodParseResult> => {
   logger.info("AI request started", {
     event: "ai.request.started",
     source: "text",
     model: FOOD_PARSER_MODEL,
+    correctionUsed: Boolean(correctionText),
   });
 
   const response = await getOpenAiClient().responses.parse({
@@ -187,7 +213,7 @@ export const parseFoodFromText = async (
         content: [
           {
             type: "input_text",
-            text: buildTextPrompt(inputText),
+            text: buildTextPrompt(inputText, correctionText),
           },
         ],
       },
@@ -203,12 +229,14 @@ export const parseFoodFromText = async (
 export const parseFoodFromPhoto = async ({
   imageUrl,
   caption,
+  correctionText,
 }: ParseFoodFromPhotoInput): Promise<FoodParseResult> => {
   logger.info("AI request started", {
     event: "ai.request.started",
     source: "photo",
     model: FOOD_PARSER_MODEL,
     hasCaption: Boolean(caption),
+    correctionUsed: Boolean(correctionText),
   });
 
   const response = await getOpenAiClient().responses.parse({
@@ -220,7 +248,7 @@ export const parseFoodFromPhoto = async ({
         content: [
           {
             type: "input_text",
-            text: buildPhotoPrompt(caption),
+            text: buildPhotoPrompt(caption, correctionText),
           },
           {
             type: "input_image",
