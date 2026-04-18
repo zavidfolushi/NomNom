@@ -66,6 +66,7 @@ import {
 } from "@/modules/reports/report.service.js";
 import {
   formatUserProfile,
+  isNutritionPlanConfigured,
   isProfileEmpty,
 } from "@/modules/users/profile.formatter.js";
 import { getUserProfile } from "@/modules/users/profile.service.js";
@@ -230,7 +231,10 @@ const handleMainMenuAction = async (
     const profile = await getUserProfile(user.id);
 
     await ctx.editMessageText(formatUserProfile(profile), {
-      reply_markup: buildProfileScreenKeyboard(isProfileEmpty(profile)),
+      reply_markup: buildProfileScreenKeyboard(
+        isProfileEmpty(profile),
+        isNutritionPlanConfigured(profile),
+      ),
     });
     return;
   }

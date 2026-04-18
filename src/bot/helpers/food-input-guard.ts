@@ -19,3 +19,9 @@ export const isValidPhotoCaption = (caption?: string): boolean => {
 
   return isValidFoodText(trimmedCaption);
 };
+
+export const isUnsupportedMultiPhotoInput = (
+  mediaGroupId: string | undefined,
+): mediaGroupId is string => {
+  return mediaGroupId !== undefined;
+};

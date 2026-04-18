@@ -1,8 +1,13 @@
-import type { Sex } from "@prisma/client";
+import type { ActivityLevel, NutritionGoal, Sex } from "@prisma/client";
 
 import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
 
-type SessionMode = "idle" | "awaiting_food" | "awaiting_correction" | "onboarding";
+type SessionMode =
+  | "idle"
+  | "awaiting_food"
+  | "awaiting_correction"
+  | "onboarding"
+  | "nutrition_plan";
 
 const PENDING_ACTION_TTL_MS = 5 * 60 * 1000;
 const DRAFT_MEAL_TTL_MS = 10 * 60 * 1000;
@@ -107,8 +112,21 @@ type OnboardingSession = {
   flow: "profile" | "timezone";
 };
 
+export type NutritionPlanStep = "activityLevel" | "goal";
+
+export type NutritionPlanDraft = {
+  activityLevel?: ActivityLevel;
+  goal?: NutritionGoal;
+};
+
+type NutritionPlanSession = {
+  step: NutritionPlanStep;
+  draft: NutritionPlanDraft;
+};
+
 const sessionModeByTelegramUserId = new Map<string, SessionMode>();
 const onboardingSessionByTelegramUserId = new Map<string, OnboardingSession>();
+const nutritionPlanSessionByTelegramUserId = new Map<string, NutritionPlanSession>();
 const pendingActionByTelegramUserId = new Map<string, PendingFoodAction>();
 const draftMealByTelegramUserId = new Map<string, DraftMeal>();
 
@@ -153,6 +171,28 @@ export const updateOnboardingSession = (
 ): void => {
   sessionModeByTelegramUserId.set(telegramUserId, "onboarding");
   onboardingSessionByTelegramUserId.set(telegramUserId, session);
+};
+
+export const getNutritionPlanSession = (
+  telegramUserId: string,
+): NutritionPlanSession | null => {
+  return nutritionPlanSessionByTelegramUserId.get(telegramUserId) ?? null;
+};
+
+export const startNutritionPlanSession = (telegramUserId: string): void => {
+  sessionModeByTelegramUserId.set(telegramUserId, "nutrition_plan");
+  nutritionPlanSessionByTelegramUserId.set(telegramUserId, {
+    step: "activityLevel",
+    draft: {},
+  });
+};
+
+export const updateNutritionPlanSession = (
+  telegramUserId: string,
+  session: NutritionPlanSession,
+): void => {
+  sessionModeByTelegramUserId.set(telegramUserId, "nutrition_plan");
+  nutritionPlanSessionByTelegramUserId.set(telegramUserId, session);
 };
 
 export const setPendingAction = (
@@ -260,6 +300,7 @@ export const clearExpiredDraftMeal = (telegramUserId: string): boolean => {
 export const clearSessionMode = (telegramUserId: string): void => {
   sessionModeByTelegramUserId.delete(telegramUserId);
   onboardingSessionByTelegramUserId.delete(telegramUserId);
+  nutritionPlanSessionByTelegramUserId.delete(telegramUserId);
   pendingActionByTelegramUserId.delete(telegramUserId);
   draftMealByTelegramUserId.delete(telegramUserId);
 };

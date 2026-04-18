@@ -9,17 +9,40 @@ import {
 import {
   IDLE_INPUT_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
+  MULTI_PHOTO_UNSUPPORTED_MESSAGE,
   PHOTO_PROCESSING_FALLBACK_MESSAGE,
   TIMEZONE_REQUIRED_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
-import { isValidPhotoCaption } from "@/bot/helpers/food-input-guard.js";
+import {
+  isUnsupportedMultiPhotoInput,
+  isValidPhotoCaption,
+} from "@/bot/helpers/food-input-guard.js";
 import { logger } from "@/lib/logger.js";
 import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
+const rejectedMediaGroupIds = new Set<string>();
+const MEDIA_GROUP_REJECTION_TTL_MS = 60 * 1000;
+
 const replyWithPhotoFallback = async (ctx: BotContext): Promise<void> => {
   await ctx.reply(PHOTO_PROCESSING_FALLBACK_MESSAGE);
+};
+
+const rejectUnsupportedMultiPhotoInput = async (
+  ctx: BotContext,
+  mediaGroupId: string,
+): Promise<void> => {
+  if (rejectedMediaGroupIds.has(mediaGroupId)) {
+    return;
+  }
+
+  rejectedMediaGroupIds.add(mediaGroupId);
+  setTimeout(() => {
+    rejectedMediaGroupIds.delete(mediaGroupId);
+  }, MEDIA_GROUP_REJECTION_TTL_MS);
+
+  await ctx.reply(MULTI_PHOTO_UNSUPPORTED_MESSAGE);
 };
 
 export const handlePhoto = async (ctx: BotContext): Promise<void> => {
@@ -58,6 +81,13 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
     await ctx.reply(IDLE_INPUT_MESSAGE, {
       reply_markup: buildMainMenuKeyboard(),
     });
+    return;
+  }
+
+  const mediaGroupId = message.media_group_id;
+
+  if (isUnsupportedMultiPhotoInput(mediaGroupId)) {
+    await rejectUnsupportedMultiPhotoInput(ctx, mediaGroupId);
     return;
   }
 

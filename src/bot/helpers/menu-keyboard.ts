@@ -1,4 +1,5 @@
 import { InlineKeyboard } from "grammy";
+import { ActivityLevel, NutritionGoal } from "@prisma/client";
 
 import {
   TIMEZONE_OPTIONS_BY_REGION,
@@ -20,7 +21,20 @@ export type MainMenuAction =
 
 export type StatsAction = "TODAY" | "YESTERDAY" | "SEVEN_DAYS" | "BACK";
 
-export type ProfileAction = "START" | "SKIP" | "SEX_MALE" | "SEX_FEMALE";
+export type ProfileAction =
+  | "START"
+  | "SKIP"
+  | "SEX_MALE"
+  | "SEX_FEMALE"
+  | "NUTRITION_START"
+  | "NUTRITION_SKIP"
+  | "NUTRITION_ACTIVITY_LOW"
+  | "NUTRITION_ACTIVITY_MODERATE"
+  | "NUTRITION_ACTIVITY_MEDIUM"
+  | "NUTRITION_ACTIVITY_HIGH"
+  | "NUTRITION_GOAL_MAINTENANCE"
+  | "NUTRITION_GOAL_WEIGHT_LOSS"
+  | "NUTRITION_GOAL_MUSCLE_GAIN";
 
 export type SettingsAction =
   | "MEALS"
@@ -105,6 +119,40 @@ export const buildProfileSexKeyboard = (): InlineKeyboard => {
     .text("Жіноча", buildProfileCallbackData("SEX_FEMALE"));
 };
 
+export const buildNutritionPlanIntroKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("Так, налаштувати", buildProfileCallbackData("NUTRITION_START"))
+    .row()
+    .text("Пропустити", buildProfileCallbackData("NUTRITION_SKIP"));
+};
+
+export const buildNutritionActivityKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("Низька", buildProfileCallbackData("NUTRITION_ACTIVITY_LOW"))
+    .row()
+    .text("Помірна", buildProfileCallbackData("NUTRITION_ACTIVITY_MODERATE"))
+    .row()
+    .text("Середня", buildProfileCallbackData("NUTRITION_ACTIVITY_MEDIUM"))
+    .row()
+    .text("Висока", buildProfileCallbackData("NUTRITION_ACTIVITY_HIGH"));
+};
+
+export const buildNutritionGoalKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("Підтримка", buildProfileCallbackData("NUTRITION_GOAL_MAINTENANCE"))
+    .row()
+    .text("Схуднення", buildProfileCallbackData("NUTRITION_GOAL_WEIGHT_LOSS"))
+    .row()
+    .text("Набір маси", buildProfileCallbackData("NUTRITION_GOAL_MUSCLE_GAIN"));
+};
+
+export const buildNutritionPlanProfileRequiredKeyboard = (): InlineKeyboard => {
+  return new InlineKeyboard()
+    .text("✏️ Заповнити профіль", buildProfileCallbackData("START"))
+    .row()
+    .text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
+};
+
 export const buildSettingsMenuKeyboard = (): InlineKeyboard => {
   return new InlineKeyboard()
     .text("🗑 Керування записами", buildSettingsCallbackData("MEALS"))
@@ -174,11 +222,51 @@ export const buildTimezoneKeyboard = (region: TimezoneRegion): InlineKeyboard =>
   return keyboard;
 };
 
-export const buildProfileScreenKeyboard = (isEmpty: boolean): InlineKeyboard => {
+export const buildProfileScreenKeyboard = (
+  isEmpty: boolean,
+  hasNutritionPlan: boolean,
+): InlineKeyboard => {
   const editLabel = isEmpty ? "✏️ Заповнити профіль" : "✏️ Редагувати профіль";
+  const nutritionLabel = hasNutritionPlan
+    ? "🍽 Редагувати денний раціон"
+    : "🍽 Налаштувати денний раціон";
 
   return new InlineKeyboard()
     .text(editLabel, buildProfileCallbackData("START"))
     .row()
+    .text(nutritionLabel, buildProfileCallbackData("NUTRITION_START"))
+    .row()
     .text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
+};
+
+export const parseNutritionActivityLevel = (
+  action: ProfileAction,
+): ActivityLevel | null => {
+  switch (action) {
+    case "NUTRITION_ACTIVITY_LOW":
+      return ActivityLevel.LOW;
+    case "NUTRITION_ACTIVITY_MODERATE":
+      return ActivityLevel.MODERATE;
+    case "NUTRITION_ACTIVITY_MEDIUM":
+      return ActivityLevel.MEDIUM;
+    case "NUTRITION_ACTIVITY_HIGH":
+      return ActivityLevel.HIGH;
+    default:
+      return null;
+  }
+};
+
+export const parseNutritionGoal = (
+  action: ProfileAction,
+): NutritionGoal | null => {
+  switch (action) {
+    case "NUTRITION_GOAL_MAINTENANCE":
+      return NutritionGoal.MAINTENANCE;
+    case "NUTRITION_GOAL_WEIGHT_LOSS":
+      return NutritionGoal.WEIGHT_LOSS;
+    case "NUTRITION_GOAL_MUSCLE_GAIN":
+      return NutritionGoal.MUSCLE_GAIN;
+    default:
+      return null;
+  }
 };

@@ -32,6 +32,19 @@ enum Sex {
   FEMALE
 }
 
+enum ActivityLevel {
+  LOW
+  MODERATE
+  MEDIUM
+  HIGH
+}
+
+enum NutritionGoal {
+  MAINTENANCE
+  WEIGHT_LOSS
+  MUSCLE_GAIN
+}
+
 model Meal {
   id                   String     @id @default(uuid()) @db.Uuid
   userId               String     @db.Uuid
@@ -53,15 +66,22 @@ model Meal {
 }
 
 model UserProfile {
-  id                 String   @id @default(uuid()) @db.Uuid
-  userId             String   @unique @db.Uuid
-  age                Int?
-  sex                Sex?
-  weightKg           Float?
-  heightCm           Int?
-  timezone           String?
-  isProfileCompleted Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-  user               User     @relation(fields: [userId], references: [id])
+  id                       String         @id @default(uuid()) @db.Uuid
+  userId                   String         @unique @db.Uuid
+  age                      Int?
+  sex                      Sex?
+  weightKg                 Float?
+  heightCm                 Int?
+  timezone                 String?
+  activityLevel            ActivityLevel?
+  goal                     NutritionGoal?
+  targetCalories           Int?
+  targetProteinGrams       Int?
+  targetFatGrams           Int?
+  targetCarbGrams          Int?
+  isProfileCompleted       Boolean        @default(false)
+  isNutritionPlanCompleted Boolean        @default(false)
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  user                     User           @relation(fields: [userId], references: [id])
 }

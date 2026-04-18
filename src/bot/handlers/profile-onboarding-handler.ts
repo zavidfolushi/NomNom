@@ -3,9 +3,15 @@ import { Sex } from "@prisma/client";
 import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildMainMenuKeyboard,
+  buildNutritionActivityKeyboard,
+  buildNutritionGoalKeyboard,
+  buildNutritionPlanProfileRequiredKeyboard,
+  buildNutritionPlanIntroKeyboard,
   buildProfileSexKeyboard,
   buildTimezoneKeyboard,
   buildTimezoneRegionKeyboard,
+  parseNutritionActivityLevel,
+  parseNutritionGoal,
   PROFILE_CALLBACK_PREFIX,
   type ProfileAction,
 } from "@/bot/helpers/menu-keyboard.js";
@@ -14,9 +20,12 @@ import {
   clearPendingAction,
   clearSessionMode,
   getOnboardingSession,
+  getNutritionPlanSession,
   getPendingAction,
   startOnboardingSession,
+  startNutritionPlanSession,
   startTimezoneSession,
+  updateNutritionPlanSession,
   updateOnboardingSession,
   type OnboardingStep,
   type ProfileDraft,
@@ -24,8 +33,11 @@ import {
 import {
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
+  NUTRITION_ACTIVITY_QUESTION,
+  NUTRITION_GOAL_QUESTION,
+  NUTRITION_PLAN_INTRO_MESSAGE,
+  NUTRITION_PLAN_PROFILE_REQUIRED_MESSAGE,
   PROFILE_AGE_QUESTION,
-  PROFILE_COMPLETED_MESSAGE,
   PROFILE_HEIGHT_QUESTION,
   PROFILE_INVALID_AGE_MESSAGE,
   PROFILE_INVALID_HEIGHT_MESSAGE,
@@ -44,8 +56,14 @@ import {
 } from "@/lib/timezone.js";
 import {
   completeUserProfile,
+  getUserProfile,
   updateUserTimezone,
 } from "@/modules/users/profile.service.js";
+import { hasRequiredNutritionProfileFields } from "@/modules/users/profile.formatter.js";
+import {
+  formatNutritionPlanCompletedMessage,
+} from "@/modules/users/nutrition-plan.formatter.js";
+import { completeNutritionPlan } from "@/modules/users/nutrition-plan.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 type ProfileCallbackAction =
@@ -66,6 +84,20 @@ type ProfileCallbackAction =
   | {
       kind: "timezone";
       timezone: string;
+    }
+  | {
+      kind: "nutritionStart";
+    }
+  | {
+      kind: "nutritionSkip";
+    }
+  | {
+      kind: "nutritionActivity";
+      activityLevel: NonNullable<ReturnType<typeof parseNutritionActivityLevel>>;
+    }
+  | {
+      kind: "nutritionGoal";
+      goal: NonNullable<ReturnType<typeof parseNutritionGoal>>;
     };
 
 const parseProfileAction = (value: string): ProfileAction | null => {
@@ -74,6 +106,15 @@ const parseProfileAction = (value: string): ProfileAction | null => {
     case "SKIP":
     case "SEX_MALE":
     case "SEX_FEMALE":
+    case "NUTRITION_START":
+    case "NUTRITION_SKIP":
+    case "NUTRITION_ACTIVITY_LOW":
+    case "NUTRITION_ACTIVITY_MODERATE":
+    case "NUTRITION_ACTIVITY_MEDIUM":
+    case "NUTRITION_ACTIVITY_HIGH":
+    case "NUTRITION_GOAL_MAINTENANCE":
+    case "NUTRITION_GOAL_WEIGHT_LOSS":
+    case "NUTRITION_GOAL_MUSCLE_GAIN":
       return value;
     default:
       return null;
@@ -120,6 +161,26 @@ const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null 
 
   if (action === "SKIP") {
     return { kind: "skip" };
+  }
+
+  if (action === "NUTRITION_START") {
+    return { kind: "nutritionStart" };
+  }
+
+  if (action === "NUTRITION_SKIP") {
+    return { kind: "nutritionSkip" };
+  }
+
+  const activityLevel = parseNutritionActivityLevel(action);
+
+  if (activityLevel) {
+    return { kind: "nutritionActivity", activityLevel };
+  }
+
+  const goal = parseNutritionGoal(action);
+
+  if (goal) {
+    return { kind: "nutritionGoal", goal };
   }
 
   return {
@@ -278,7 +339,34 @@ const completeProfileFlow = async (
   await completeUserProfile(user.id, draft);
   clearSessionMode(telegramUserId);
 
-  await ctx.reply(PROFILE_COMPLETED_MESSAGE);
+  await ctx.reply(NUTRITION_PLAN_INTRO_MESSAGE, {
+    reply_markup: buildNutritionPlanIntroKeyboard(),
+  });
+};
+
+const completeNutritionPlanFlow = async (
+  ctx: BotContext,
+  telegramUserId: string,
+  goal: NonNullable<ReturnType<typeof parseNutritionGoal>>,
+): Promise<void> => {
+  const session = getNutritionPlanSession(telegramUserId);
+
+  if (!session?.draft.activityLevel) {
+    return;
+  }
+
+  const user = await getOrCreateUser(telegramUserId);
+  const profile = await completeNutritionPlan(user.id, {
+    activityLevel: session.draft.activityLevel,
+    goal,
+  });
+
+  if (!profile) {
+    return;
+  }
+
+  clearSessionMode(telegramUserId);
+  await ctx.editMessageText(formatNutritionPlanCompletedMessage(profile));
   await ctx.reply(MAIN_MENU_MESSAGE, {
     reply_markup: buildMainMenuKeyboard(),
   });
@@ -406,9 +494,67 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
       return;
     }
 
+    if (action.kind === "nutritionSkip") {
+      clearSessionMode(telegramUserIdText);
+      await ctx.editMessageText(MAIN_MENU_MESSAGE, {
+        reply_markup: buildMainMenuKeyboard(),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
     if (action.kind === "start") {
       startOnboardingSession(telegramUserIdText);
       await editToStepQuestion(ctx, "age");
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "nutritionStart") {
+      const user = await getOrCreateUser(telegramUserIdText);
+      const profile = await getUserProfile(user.id);
+
+      if (!hasRequiredNutritionProfileFields(profile)) {
+        clearSessionMode(telegramUserIdText);
+        await ctx.editMessageText(NUTRITION_PLAN_PROFILE_REQUIRED_MESSAGE, {
+          reply_markup: buildNutritionPlanProfileRequiredKeyboard(),
+        });
+        await ctx.answerCallbackQuery();
+        return;
+      }
+
+      startNutritionPlanSession(telegramUserIdText);
+      await ctx.editMessageText(NUTRITION_ACTIVITY_QUESTION, {
+        reply_markup: buildNutritionActivityKeyboard(),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "nutritionActivity") {
+      const session = getNutritionPlanSession(telegramUserIdText);
+
+      if (!session) {
+        await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
+      updateNutritionPlanSession(telegramUserIdText, {
+        step: "goal",
+        draft: {
+          ...session.draft,
+          activityLevel: action.activityLevel,
+        },
+      });
+      await ctx.editMessageText(NUTRITION_GOAL_QUESTION, {
+        reply_markup: buildNutritionGoalKeyboard(),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "nutritionGoal") {
+      await completeNutritionPlanFlow(ctx, telegramUserIdText, action.goal);
       await ctx.answerCallbackQuery();
       return;
     }

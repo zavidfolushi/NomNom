@@ -43,6 +43,8 @@ import {
   markMealAsYesterday,
   updateMealType,
 } from "@/modules/meals/meal.service.js";
+import { formatNutritionProgressSummary } from "@/modules/users/nutrition-plan.formatter.js";
+import { getTodayNutritionProgressSummary } from "@/modules/users/nutrition-plan.service.js";
 import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
@@ -223,6 +225,7 @@ const editMealFinalConfirmation = async (
   ctx: BotContext,
   meal: Meal,
   day: MealDay,
+  nutritionFeedback: string | null,
 ): Promise<void> => {
   if (!meal.mealType) {
     await updateMealMetadataKeyboard(ctx, meal);
@@ -241,6 +244,7 @@ const editMealFinalConfirmation = async (
       messageText,
       "",
       `✅ ${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
+      ...(nutritionFeedback ? ["", nutritionFeedback] : []),
     ].join("\n"),
   );
 };
@@ -385,7 +389,20 @@ export const handleMealMetadataCallback = async (
     const updatedMeal = await applyMealCallbackAction(action, timezone);
 
     if (action.kind === "mealDay") {
-      await editMealFinalConfirmation(ctx, updatedMeal, action.day);
+      const nutritionSummary =
+        action.day === "TODAY" && updatedMeal.mealType
+          ? await getTodayNutritionProgressSummary(user.id, timezone)
+          : null;
+      const nutritionFeedback = nutritionSummary
+        ? formatNutritionProgressSummary(nutritionSummary)
+        : null;
+
+      await editMealFinalConfirmation(
+        ctx,
+        updatedMeal,
+        action.day,
+        nutritionFeedback,
+      );
 
       if (updatedMeal.mealType) {
         clearSessionMode(String(telegramUserId));
