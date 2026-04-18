@@ -13,7 +13,25 @@ export const MAIN_MENU_MESSAGE = "Що хочеш зробити?";
 
 export const STATS_MENU_MESSAGE = "📊 Статистика";
 
-export const SETTINGS_MESSAGE = "Налаштування будуть доступні пізніше";
+export const SETTINGS_MESSAGE = "⚙️ Налаштування";
+
+export const SETTINGS_NO_MEALS_MESSAGE = "Немає записів для видалення 🙏";
+
+export const SETTINGS_DELETE_LAST_SUCCESS_MESSAGE = "Останній запис видалено ✅";
+
+export const SETTINGS_CLEAR_TODAY_CONFIRMATION_MESSAGE =
+  "Ти впевнений, що хочеш видалити всі записи за сьогодні?";
+
+export const SETTINGS_CLEAR_YESTERDAY_CONFIRMATION_MESSAGE =
+  "Ти впевнений, що хочеш видалити всі записи за вчора?";
+
+export const SETTINGS_CLEAR_TODAY_SUCCESS_MESSAGE =
+  "Всі записи за сьогодні видалено ✅";
+
+export const SETTINGS_CLEAR_YESTERDAY_SUCCESS_MESSAGE =
+  "Всі записи за вчора видалено ✅";
+
+export const SETTINGS_DELETE_FALLBACK_MESSAGE = "Не вдалося виконати дію 🙏";
 
 export const PROFILE_MESSAGE = "Профіль скоро буде доступний";
 

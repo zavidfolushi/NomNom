@@ -16,7 +16,7 @@ export const registerHandlers = (bot: Bot<BotContext>): void => {
   bot.command("start", handleStart);
   bot.command("menu", handleMenuCommand);
   bot.command("stop", handleStopCommand);
-  bot.callbackQuery(/^(menu|stats):/, handleMenuCallback);
+  bot.callbackQuery(/^(menu|stats|settings):/, handleMenuCallback);
   bot.callbackQuery(/^profile:/, handleProfileCallback);
   bot.callbackQuery(/^meal_(type|day):/, handleMealMetadataCallback);
   bot.on("message:photo", handlePhoto);

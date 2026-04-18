@@ -3,12 +3,15 @@ import {
   buildBackToMainMenuKeyboard,
   buildMainMenuKeyboard,
   buildProfileScreenKeyboard,
+  buildSettingsConfirmationKeyboard,
   buildSettingsKeyboard,
   buildStartAgainKeyboard,
   buildStatsMenuKeyboard,
   MENU_CALLBACK_PREFIX,
+  SETTINGS_CALLBACK_PREFIX,
   STATS_CALLBACK_PREFIX,
   type MainMenuAction,
+  type SettingsAction,
   type StatsAction,
 } from "@/bot/helpers/menu-keyboard.js";
 import {
@@ -24,10 +27,23 @@ import {
   FINISH_SESSION_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
+  SETTINGS_CLEAR_TODAY_CONFIRMATION_MESSAGE,
+  SETTINGS_CLEAR_TODAY_SUCCESS_MESSAGE,
+  SETTINGS_CLEAR_YESTERDAY_CONFIRMATION_MESSAGE,
+  SETTINGS_CLEAR_YESTERDAY_SUCCESS_MESSAGE,
+  SETTINGS_DELETE_FALLBACK_MESSAGE,
+  SETTINGS_DELETE_LAST_SUCCESS_MESSAGE,
   SETTINGS_MESSAGE,
+  SETTINGS_NO_MEALS_MESSAGE,
   STATS_MENU_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
+import {
+  deleteLatestMeal,
+  deleteTodayMeals,
+  deleteYesterdayMeals,
+  getMealDeleteAvailability,
+} from "@/modules/meals/meal.service.js";
 import {
   formatDayReport,
   formatSevenDayAverageReport,
@@ -52,6 +68,10 @@ type MenuCallbackAction =
   | {
       kind: "stats";
       action: StatsAction;
+    }
+  | {
+      kind: "settings";
+      action: SettingsAction;
     };
 
 const parseMainMenuAction = (value: string): MainMenuAction | null => {
@@ -80,6 +100,20 @@ const parseStatsAction = (value: string): StatsAction | null => {
   }
 };
 
+const parseSettingsAction = (value: string): SettingsAction | null => {
+  switch (value) {
+    case "DELETE_LAST":
+    case "CLEAR_TODAY":
+    case "CLEAR_TODAY_CONFIRM":
+    case "CLEAR_YESTERDAY":
+    case "CLEAR_YESTERDAY_CONFIRM":
+    case "CANCEL":
+      return value;
+    default:
+      return null;
+  }
+};
+
 const parseMenuCallbackAction = (data: string): MenuCallbackAction | null => {
   const [prefix, value] = data.split(":");
 
@@ -99,6 +133,12 @@ const parseMenuCallbackAction = (data: string): MenuCallbackAction | null => {
     return action ? { kind: "stats", action } : null;
   }
 
+  if (prefix === SETTINGS_CALLBACK_PREFIX) {
+    const action = parseSettingsAction(value);
+
+    return action ? { kind: "settings", action } : null;
+  }
+
   return null;
 };
 
@@ -111,6 +151,15 @@ const editMainMenu = async (ctx: BotContext, text = MAIN_MENU_MESSAGE): Promise<
 const editStatsMenu = async (ctx: BotContext): Promise<void> => {
   await ctx.editMessageText(STATS_MENU_MESSAGE, {
     reply_markup: buildStatsMenuKeyboard(),
+  });
+};
+
+const editSettingsMenu = async (ctx: BotContext, userId: string): Promise<void> => {
+  const availability = await getMealDeleteAvailability(userId);
+  const message = availability.hasMeals ? SETTINGS_MESSAGE : SETTINGS_NO_MEALS_MESSAGE;
+
+  await ctx.editMessageText(message, {
+    reply_markup: buildSettingsKeyboard(availability),
   });
 };
 
@@ -146,9 +195,8 @@ const handleMainMenuAction = async (
   }
 
   if (action === "SETTINGS") {
-    await ctx.editMessageText(SETTINGS_MESSAGE, {
-      reply_markup: buildSettingsKeyboard(),
-    });
+    const user = await getOrCreateUser(telegramUserId);
+    await editSettingsMenu(ctx, user.id);
     return;
   }
 
@@ -170,6 +218,59 @@ const handleMainMenuAction = async (
   }
 
   await editMainMenu(ctx);
+};
+
+const handleSettingsAction = async (
+  ctx: BotContext,
+  userId: string,
+  action: SettingsAction,
+): Promise<void> => {
+  if (action === "CANCEL") {
+    await editSettingsMenu(ctx, userId);
+    return;
+  }
+
+  if (action === "DELETE_LAST") {
+    const isDeleted = await deleteLatestMeal(userId);
+
+    await ctx.editMessageText(
+      isDeleted ? SETTINGS_DELETE_LAST_SUCCESS_MESSAGE : SETTINGS_DELETE_FALLBACK_MESSAGE,
+      {
+        reply_markup: buildBackToMainMenuKeyboard(),
+      },
+    );
+    return;
+  }
+
+  if (action === "CLEAR_TODAY") {
+    await ctx.editMessageText(SETTINGS_CLEAR_TODAY_CONFIRMATION_MESSAGE, {
+      reply_markup: buildSettingsConfirmationKeyboard("CLEAR_TODAY_CONFIRM"),
+    });
+    return;
+  }
+
+  if (action === "CLEAR_YESTERDAY") {
+    await ctx.editMessageText(SETTINGS_CLEAR_YESTERDAY_CONFIRMATION_MESSAGE, {
+      reply_markup: buildSettingsConfirmationKeyboard("CLEAR_YESTERDAY_CONFIRM"),
+    });
+    return;
+  }
+
+  const deletedCount =
+    action === "CLEAR_TODAY_CONFIRM"
+      ? await deleteTodayMeals(userId)
+      : await deleteYesterdayMeals(userId);
+  const successMessage =
+    action === "CLEAR_TODAY_CONFIRM"
+      ? SETTINGS_CLEAR_TODAY_SUCCESS_MESSAGE
+      : SETTINGS_CLEAR_YESTERDAY_SUCCESS_MESSAGE;
+
+  await ctx.editMessageText(
+    deletedCount > 0 ? successMessage : SETTINGS_DELETE_FALLBACK_MESSAGE,
+    {
+      reply_markup: buildBackToMainMenuKeyboard(),
+    },
+  );
 };
 
 const handleStatsAction = async (
@@ -225,9 +326,12 @@ export const handleMenuCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "main") {
       await handleMainMenuAction(ctx, telegramUserIdText, action.action);
-    } else {
+    } else if (action.kind === "stats") {
       const user = await getOrCreateUser(telegramUserIdText);
       await handleStatsAction(ctx, user.id, action.action);
+    } else {
+      const user = await getOrCreateUser(telegramUserIdText);
+      await handleSettingsAction(ctx, user.id, action.action);
     }
 
     await ctx.answerCallbackQuery();
