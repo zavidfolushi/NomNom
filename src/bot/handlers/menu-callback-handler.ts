@@ -2,6 +2,7 @@ import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildBackToMainMenuKeyboard,
   buildMainMenuKeyboard,
+  buildProfileScreenKeyboard,
   buildSettingsKeyboard,
   buildStartAgainKeyboard,
   buildStatsMenuKeyboard,
@@ -23,7 +24,6 @@ import {
   FINISH_SESSION_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
-  PROFILE_MESSAGE,
   SETTINGS_MESSAGE,
   STATS_MENU_MESSAGE,
 } from "@/bot/messages.js";
@@ -37,6 +37,11 @@ import {
   getTodayReport,
   getYesterdayReport,
 } from "@/modules/reports/report.service.js";
+import {
+  formatUserProfile,
+  isProfileEmpty,
+} from "@/modules/users/profile.formatter.js";
+import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 type MenuCallbackAction =
@@ -148,8 +153,11 @@ const handleMainMenuAction = async (
   }
 
   if (action === "PROFILE") {
-    await ctx.editMessageText(PROFILE_MESSAGE, {
-      reply_markup: buildBackToMainMenuKeyboard(),
+    const user = await getOrCreateUser(telegramUserId);
+    const profile = await getUserProfile(user.id);
+
+    await ctx.editMessageText(formatUserProfile(profile), {
+      reply_markup: buildProfileScreenKeyboard(isProfileEmpty(profile)),
     });
     return;
   }

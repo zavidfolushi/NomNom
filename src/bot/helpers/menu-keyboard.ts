@@ -71,8 +71,14 @@ export const buildProfileSexKeyboard = (): InlineKeyboard => {
 };
 
 export const buildSettingsKeyboard = (): InlineKeyboard => {
+  return buildBackToMainMenuKeyboard();
+};
+
+export const buildProfileScreenKeyboard = (isEmpty: boolean): InlineKeyboard => {
+  const editLabel = isEmpty ? "✏️ Заповнити профіль" : "✏️ Редагувати профіль";
+
   return new InlineKeyboard()
-    .text("👤 Редагувати профіль", buildProfileCallbackData("START"))
+    .text(editLabel, buildProfileCallbackData("START"))
     .row()
     .text("⬅️ Назад", buildMenuCallbackData("START_AGAIN"));
 };

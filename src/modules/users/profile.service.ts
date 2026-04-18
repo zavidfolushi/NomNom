@@ -29,6 +29,16 @@ export const getOrCreateUserProfile = async (
   });
 };
 
+export const getUserProfile = async (
+  userId: string,
+): Promise<UserProfile | null> => {
+  return prisma.userProfile.findUnique({
+    where: {
+      userId,
+    },
+  });
+};
+
 export const completeUserProfile = async (
   userId: string,
   input: CompleteUserProfileInput,
