@@ -2,7 +2,12 @@ import { logger } from "@/lib/logger.js";
 
 export const DEFAULT_TIMEZONE = "UTC";
 
-export type TimezoneRegion = "EUROPE" | "ASIA" | "AMERICA" | "OTHER";
+export type TimezoneRegion =
+  | "EUROPE"
+  | "ASIA"
+  | "AFRICA_MIDDLE_EAST"
+  | "AMERICA"
+  | "OCEANIA";
 
 export type TimezoneOption = {
   label: string;
@@ -14,21 +19,41 @@ export const TIMEZONE_OPTIONS_BY_REGION: Record<TimezoneRegion, TimezoneOption[]
     { label: "Київ", timezone: "Europe/Kyiv" },
     { label: "Прага", timezone: "Europe/Prague" },
     { label: "Варшава", timezone: "Europe/Warsaw" },
+    { label: "Берлін", timezone: "Europe/Berlin" },
+    { label: "Лондон", timezone: "Europe/London" },
+    { label: "Париж", timezone: "Europe/Paris" },
   ],
   ASIA: [
     { label: "Бангкок", timezone: "Asia/Bangkok" },
     { label: "Балі", timezone: "Asia/Makassar" },
     { label: "Джакарта", timezone: "Asia/Jakarta" },
+    { label: "Дубай", timezone: "Asia/Dubai" },
+    { label: "Делі", timezone: "Asia/Kolkata" },
+    { label: "Сінгапур", timezone: "Asia/Singapore" },
+  ],
+  AFRICA_MIDDLE_EAST: [
+    { label: "Каїр", timezone: "Africa/Cairo" },
+    { label: "Йоганнесбург", timezone: "Africa/Johannesburg" },
+    { label: "Найробі", timezone: "Africa/Nairobi" },
+    { label: "Ер-Ріяд", timezone: "Asia/Riyadh" },
+    { label: "Тель-Авів", timezone: "Asia/Jerusalem" },
+    { label: "Стамбул", timezone: "Europe/Istanbul" },
   ],
   AMERICA: [
     { label: "Нью-Йорк", timezone: "America/New_York" },
     { label: "Чикаго", timezone: "America/Chicago" },
+    { label: "Денвер", timezone: "America/Denver" },
     { label: "Лос-Анджелес", timezone: "America/Los_Angeles" },
+    { label: "Сан-Паулу", timezone: "America/Sao_Paulo" },
+    { label: "Мехіко", timezone: "America/Mexico_City" },
   ],
-  OTHER: [
-    { label: "Лондон", timezone: "Europe/London" },
-    { label: "Дубай", timezone: "Asia/Dubai" },
-    { label: "UTC", timezone: DEFAULT_TIMEZONE },
+  OCEANIA: [
+    { label: "Сідней", timezone: "Australia/Sydney" },
+    { label: "Мельбурн", timezone: "Australia/Melbourne" },
+    { label: "Перт", timezone: "Australia/Perth" },
+    { label: "Окленд", timezone: "Pacific/Auckland" },
+    { label: "Фіджі", timezone: "Pacific/Fiji" },
+    { label: "Гуам", timezone: "Pacific/Guam" },
   ],
 };
 

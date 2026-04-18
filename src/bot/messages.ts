@@ -30,6 +30,13 @@ export const TIMEZONE_REGION_QUESTION = "🌍 Де ти зараз?";
 
 export const TIMEZONE_UPDATED_MESSAGE = "Часовий пояс оновлено ✅";
 
+export const TIMEZONE_SET_MESSAGE = "Часовий пояс встановлено ✅";
+
+export const TIMEZONE_SET_ANALYZING_MESSAGE = [
+  TIMEZONE_SET_MESSAGE,
+  "⏳ Аналізую...",
+].join("\n");
+
 export const SETTINGS_DELETE_LAST_SUCCESS_MESSAGE = "Останній запис видалено ✅";
 
 export const SETTINGS_CLEAR_TODAY_CONFIRMATION_MESSAGE =

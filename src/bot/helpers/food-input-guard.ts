@@ -10,8 +10,8 @@ export const isValidFoodText = (text: string): boolean => {
   return trimmedText.length >= MIN_FOOD_DESCRIPTION_LENGTH;
 };
 
-export const isValidPhotoCaption = (caption: string): boolean => {
-  const trimmedCaption = caption.trim();
+export const isValidPhotoCaption = (caption?: string): boolean => {
+  const trimmedCaption = caption?.trim();
 
   if (!trimmedCaption) {
     return true;

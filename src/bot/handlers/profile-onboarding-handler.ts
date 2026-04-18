@@ -4,15 +4,17 @@ import type { BotContext } from "@/bot/create-bot.js";
 import {
   buildMainMenuKeyboard,
   buildProfileSexKeyboard,
-  buildSettingsMenuKeyboard,
   buildTimezoneKeyboard,
   buildTimezoneRegionKeyboard,
   PROFILE_CALLBACK_PREFIX,
   type ProfileAction,
 } from "@/bot/helpers/menu-keyboard.js";
+import { processPendingFoodAction } from "@/bot/helpers/process-food-input.js";
 import {
+  clearPendingAction,
   clearSessionMode,
   getOnboardingSession,
+  getPendingAction,
   startOnboardingSession,
   startTimezoneSession,
   updateOnboardingSession,
@@ -32,9 +34,8 @@ import {
   PROFILE_ONBOARDING_SKIPPED_MESSAGE,
   PROFILE_SEX_QUESTION,
   PROFILE_WEIGHT_QUESTION,
-  SETTINGS_MESSAGE,
+  TIMEZONE_SET_MESSAGE,
   TIMEZONE_REGION_QUESTION,
-  TIMEZONE_UPDATED_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
 import {
@@ -92,8 +93,9 @@ const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null 
     switch (region) {
       case "EUROPE":
       case "ASIA":
+      case "AFRICA_MIDDLE_EAST":
       case "AMERICA":
-      case "OTHER":
+      case "OCEANIA":
         return { kind: "timezoneRegion", region };
       default:
         return null;
@@ -435,12 +437,26 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
       if (session.flow === "timezone") {
         const user = await getOrCreateUser(telegramUserIdText);
         await updateUserTimezone(user.id, action.timezone);
-        clearSessionMode(telegramUserIdText);
+        const pendingAction = getPendingAction(telegramUserIdText);
+        clearPendingAction(telegramUserIdText);
 
-        await ctx.editMessageText(TIMEZONE_UPDATED_MESSAGE);
-        await ctx.reply(SETTINGS_MESSAGE, {
-          reply_markup: buildSettingsMenuKeyboard(),
-        });
+        if (pendingAction) {
+          await ctx.editMessageReplyMarkup();
+          await ctx.answerCallbackQuery();
+          await processPendingFoodAction(
+            ctx,
+            telegramUserIdText,
+            telegramUserId,
+            pendingAction,
+          );
+          return;
+        } else {
+          clearSessionMode(telegramUserIdText);
+          await ctx.editMessageText(TIMEZONE_SET_MESSAGE);
+          await ctx.reply(MAIN_MENU_MESSAGE, {
+            reply_markup: buildMainMenuKeyboard(),
+          });
+        }
         await ctx.answerCallbackQuery();
         return;
       }

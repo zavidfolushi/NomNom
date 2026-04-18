@@ -157,9 +157,11 @@ export const buildTimezoneRegionKeyboard = (): InlineKeyboard => {
     .row()
     .text("🌏 Азія", buildTimezoneRegionCallbackData("ASIA"))
     .row()
+    .text("🌍 Африка / Близький Схід", buildTimezoneRegionCallbackData("AFRICA_MIDDLE_EAST"))
+    .row()
     .text("🇺🇸 Америка", buildTimezoneRegionCallbackData("AMERICA"))
     .row()
-    .text("🌍 Інше", buildTimezoneRegionCallbackData("OTHER"));
+    .text("🌊 Океанія", buildTimezoneRegionCallbackData("OCEANIA"));
 };
 
 export const buildTimezoneKeyboard = (region: TimezoneRegion): InlineKeyboard => {
