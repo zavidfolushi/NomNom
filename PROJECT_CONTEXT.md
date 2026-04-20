@@ -44,6 +44,7 @@ Required variables:
 - `BOT_TOKEN` - Telegram bot token.
 - `DATABASE_URL` - Supabase Postgres connection string.
 - `OPENAI_API_KEY` - OpenAI API key.
+- `SENTRY_DSN` - Sentry DSN for production-safe error tracking.
 
 ## Useful Commands
 
@@ -93,6 +94,7 @@ src/
       session-state.ts
   lib/
     logger.ts
+    monitoring.ts
     timezone.ts
     db/
       prisma.ts
@@ -1420,6 +1422,58 @@ Current important events:
 
 Avoid logging secrets, full Telegram file URLs, OpenAI API keys, or full user-sensitive payloads unless explicitly needed for debugging and approved by the user.
 
+## Monitoring / Sentry
+
+Implemented with `@sentry/node`.
+
+Central monitoring helper:
+
+- `src/lib/monitoring.ts`
+
+Initialization:
+
+- `src/index.ts` imports `@sentry/node` at the top before bot creation.
+- `Sentry.init` uses:
+  - `dsn: process.env.SENTRY_DSN`;
+  - `environment: process.env.NODE_ENV || "development"`;
+  - `sendDefaultPii: false`.
+- Global `unhandledRejection` and `uncaughtException` handlers capture to Sentry.
+- startup failures in `main().catch(...)` are captured with `captureException(error)`, then logged through the existing logger, then `process.exit(1)` is preserved.
+
+Monitoring API:
+
+- `captureException(error: unknown)` is the generic capture helper.
+- `captureBotException(error, context)` captures grammY bot-level errors with a scoped Sentry context:
+  - tag `source = telegram_bot`;
+  - extra `updateId`;
+  - extra `telegramUserId` only if available.
+
+Bot-level integration:
+
+- `src/bot/create-bot.ts` uses `captureBotException` inside the single `bot.catch(...)` boundary.
+- Telegram handlers are not wrapped individually.
+- The scoped bot capture must not include raw Telegram update payloads, Telegram file URLs, API keys, or other sensitive data.
+
+Service-level integration:
+
+- AI parsing service captures and rethrows parser errors:
+  - `src/modules/ai/food-parser.service.ts`
+- Meal, report, and profile services wrap DB-facing operations with small local capture/rethrow helpers:
+  - `src/modules/meals/meal.service.ts`
+  - `src/modules/reports/report.service.ts`
+  - `src/modules/users/profile.service.ts`
+
+User context:
+
+- Do not set global Sentry user context from `src/modules/users/user.service.ts`.
+- `user.service.ts` is not request/update scoped, so it must not mutate global Sentry user state.
+- If a future task needs user context, add it at a request/update boundary with scoped capture, not as global mutable user context.
+
+Verification history:
+
+- A temporary `/sentry_test` Telegram command was added during setup, verified successfully, and then removed.
+- There should be no `sentry_test`, `SENTRY_TEST`, `handleSentryTest`, or `isSentryTest` references left in `src`.
+
 ## Current User-Facing Language
 
 Bot replies are Ukrainian.
@@ -1461,6 +1515,8 @@ The AI `items` array is still response-only and is not stored. If asked to persi
 `getTelegramFileUrl` builds a URL containing the bot token.
 
 Current code does not log the full URL. Preserve that.
+
+Sentry captures must also never include Telegram file URLs, raw Telegram update payloads, bot tokens, API keys, or raw sensitive user payloads.
 
 ### 4. OpenAI Failure Should Not Crash The Bot
 
@@ -1543,6 +1599,23 @@ pnpm exec tsc --noEmit
 pnpm prisma:deploy
 pnpm dev
 ```
+
+### Sentry
+
+Expected:
+
+- startup failures are captured to Sentry before process exit;
+- unhandled rejections and uncaught exceptions are captured globally;
+- grammY update errors are captured through `bot.catch(...)`;
+- bot error events include scoped safe context:
+  - `source = telegram_bot`;
+  - `updateId`;
+  - `telegramUserId` when available;
+- Sentry events do not include raw Telegram file URLs, raw update payloads, bot token, OpenAI API key, or `.env` values.
+
+Historical note:
+
+- `/sentry_test` was used once to verify Sentry delivery and has been removed. Do not re-add a permanent test command unless the user explicitly asks.
 
 ### Telegram Tests
 
