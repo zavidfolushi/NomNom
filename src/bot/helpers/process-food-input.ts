@@ -16,9 +16,7 @@ import {
   type PendingFoodAction,
   setDraftMeal,
 } from "@/bot/helpers/session-state.js";
-import {
-  isFoodInputTooLong,
-} from "@/bot/helpers/food-input-guard.js";
+import { isFoodInputTooLong } from "@/bot/helpers/food-input-guard.js";
 import {
   AI_PROCESSING_FALLBACK_MESSAGE,
   ANALYSIS_LOADING_MESSAGE,
@@ -31,10 +29,22 @@ import {
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
-import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
-import { parseFoodFromPhoto, parseFoodFromText } from "@/modules/ai/food-parser.service.js";
+import type {
+  FoodParseResult,
+  FoodParseUsageMetadata,
+} from "@/modules/ai/food-parser.types.js";
+import {
+  getFoodParserUsageMetadata,
+  parseFoodFromPhoto,
+  parseFoodFromText,
+} from "@/modules/ai/food-parser.service.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { createCompletedMeal } from "@/modules/meals/meal.service.js";
+import { calculateEstimatedAiCostUsd } from "@/modules/usage/ai-cost.js";
+import {
+  type AiUsageEventType,
+  recordAiUsageEvent,
+} from "@/modules/usage/ai-usage.service.js";
 import { usageService } from "@/modules/usage/usage.service.js";
 import { getOrCreateUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
@@ -46,6 +56,12 @@ type ProcessFoodInputOptions = {
 type ConfirmedDraftMeal = {
   meal: Meal;
   parsed: FoodParseResult;
+};
+
+type RecordFoodAiUsageInput = FoodParseUsageMetadata & {
+  userId: string;
+  type: AiUsageEventType;
+  wasSuccessful: boolean;
 };
 
 export type FoodCorrectionProcessResult = "completed" | "expired" | "missing";
@@ -108,6 +124,31 @@ const replyWithDraftFinalReview = async (
   });
 };
 
+const recordFoodAiUsage = async ({
+  userId,
+  type,
+  model,
+  inputTokens,
+  outputTokens,
+  totalTokens,
+  wasSuccessful,
+}: RecordFoodAiUsageInput): Promise<void> => {
+  await recordAiUsageEvent({
+    userId,
+    type,
+    model,
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    estimatedCostUsd: calculateEstimatedAiCostUsd({
+      model,
+      inputTokens,
+      outputTokens,
+    }),
+    wasSuccessful,
+  });
+};
+
 export const processFoodTextInput = async (
   ctx: BotContext,
   telegramUserIdText: string,
@@ -129,12 +170,25 @@ export const processFoodTextInput = async (
   await deleteStoredHelperMessage(ctx, telegramUserIdText);
   clearSessionMode(telegramUserIdText);
 
+  const user = await getOrCreateUser(telegramUserIdText);
   const loadingMessage = await ctx.reply(
     options.loadingMessageText ?? ANALYSIS_LOADING_MESSAGE,
   );
 
   try {
-    const parsedFood = await parseFoodFromText(trimmedText);
+    const parseResult = await parseFoodFromText(trimmedText);
+    const parsedFood = parseResult.parsed;
+
+    await recordFoodAiUsage({
+      userId: user.id,
+      type: "TEXT_PARSE",
+      model: parseResult.model,
+      inputTokens: parseResult.inputTokens,
+      outputTokens: parseResult.outputTokens,
+      totalTokens: parseResult.totalTokens,
+      wasSuccessful: true,
+    });
+
     setDraftMeal(telegramUserIdText, {
       kind: "text",
       text: trimmedText,
@@ -150,6 +204,17 @@ export const processFoodTextInput = async (
       error,
       telegramUserId,
     });
+
+    const usageMetadata = getFoodParserUsageMetadata(error);
+
+    if (usageMetadata) {
+      await recordFoodAiUsage({
+        userId: user.id,
+        type: "TEXT_PARSE",
+        ...usageMetadata,
+        wasSuccessful: false,
+      });
+    }
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
     await ctx.reply(AI_PROCESSING_FALLBACK_MESSAGE);
@@ -178,13 +243,14 @@ export const processFoodPhotoInput = async (
   await deleteStoredHelperMessage(ctx, telegramUserIdText);
   clearSessionMode(telegramUserIdText);
 
+  const user = await getOrCreateUser(telegramUserIdText);
   const loadingMessage = await ctx.reply(
     options.loadingMessageText ?? ANALYSIS_LOADING_MESSAGE,
   );
 
   try {
     const imageUrl = await getTelegramFileUrl(ctx, fileId);
-    const parsedFood = await parseFoodFromPhoto(
+    const parseResult = await parseFoodFromPhoto(
       trimmedCaption
         ? {
             imageUrl,
@@ -194,6 +260,18 @@ export const processFoodPhotoInput = async (
             imageUrl,
           },
     );
+    const parsedFood = parseResult.parsed;
+
+    await recordFoodAiUsage({
+      userId: user.id,
+      type: "PHOTO_PARSE",
+      model: parseResult.model,
+      inputTokens: parseResult.inputTokens,
+      outputTokens: parseResult.outputTokens,
+      totalTokens: parseResult.totalTokens,
+      wasSuccessful: true,
+    });
+
     setDraftMeal(
       telegramUserIdText,
       trimmedCaption
@@ -221,6 +299,17 @@ export const processFoodPhotoInput = async (
       telegramUserId,
       fileId,
     });
+
+    const usageMetadata = getFoodParserUsageMetadata(error);
+
+    if (usageMetadata) {
+      await recordFoodAiUsage({
+        userId: user.id,
+        type: "PHOTO_PARSE",
+        ...usageMetadata,
+        wasSuccessful: false,
+      });
+    }
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
     await ctx.reply(PHOTO_AI_PROCESSING_FALLBACK_MESSAGE);
@@ -296,9 +385,10 @@ export const processFoodCorrectionInput = async (
   }
 
   const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
+  const user = await getOrCreateUser(telegramUserIdText);
 
   try {
-    const parsedFood =
+    const parseResult =
       draftMeal.data.kind === "text"
         ? await parseFoodFromText(
             draftMeal.data.text,
@@ -311,6 +401,17 @@ export const processFoodCorrectionInput = async (
             correctionText: trimmedCorrectionText,
             previousEstimate: draftMeal.data.parsed,
           });
+    const parsedFood = parseResult.parsed;
+
+    await recordFoodAiUsage({
+      userId: user.id,
+      type: "CORRECTION",
+      model: parseResult.model,
+      inputTokens: parseResult.inputTokens,
+      outputTokens: parseResult.outputTokens,
+      totalTokens: parseResult.totalTokens,
+      wasSuccessful: true,
+    });
 
     setDraftMeal(
       telegramUserIdText,
@@ -350,6 +451,17 @@ export const processFoodCorrectionInput = async (
       telegramUserId,
       source: draftMeal.data.kind,
     });
+
+    const usageMetadata = getFoodParserUsageMetadata(error);
+
+    if (usageMetadata) {
+      await recordFoodAiUsage({
+        userId: user.id,
+        type: "CORRECTION",
+        ...usageMetadata,
+        wasSuccessful: false,
+      });
+    }
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
     await ctx.reply(AI_PROCESSING_FALLBACK_MESSAGE);

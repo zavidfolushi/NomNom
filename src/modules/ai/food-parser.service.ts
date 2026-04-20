@@ -6,11 +6,13 @@ import { getOpenAiClient } from "@/lib/openai/client.js";
 import { foodParseResultSchema } from "@/modules/ai/food-parser.schema.js";
 import type {
   FoodParseResult,
+  FoodParseResultWithUsage,
+  FoodParseUsageMetadata,
   ParseFoodFromPhotoInput,
   PreviousFoodEstimate,
 } from "@/modules/ai/food-parser.types.js";
 
-const FOOD_PARSER_MODEL = "gpt-4.1-mini";
+export const FOOD_PARSER_MODEL = "gpt-4.1-mini";
 const FOOD_PARSE_FORMAT_NAME = "food_nutrition_estimate";
 
 const FOOD_PARSER_INSTRUCTIONS = `
@@ -202,6 +204,7 @@ const buildPhotoPrompt = (
 const parseFoodResponse = (
   value: FoodParseResult | null,
   source: string,
+  usageMetadata: FoodParseUsageMetadata,
 ): FoodParseResult => {
   const validationResult = foodParseResultSchema.safeParse(value);
 
@@ -212,7 +215,10 @@ const parseFoodResponse = (
       issues: validationResult.error.issues,
     });
 
-    throw new Error("AI response did not match the food parser schema");
+    throw new FoodParserRequestError(
+      "AI response did not match the food parser schema",
+      usageMetadata,
+    );
   }
 
   logger.info("AI response parsed", {
@@ -225,11 +231,44 @@ const parseFoodResponse = (
   return validationResult.data;
 };
 
+class FoodParserRequestError extends Error {
+  constructor(
+    message: string,
+    readonly usageMetadata: FoodParseUsageMetadata,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "FoodParserRequestError";
+  }
+}
+
+export const getFoodParserUsageMetadata = (
+  error: unknown,
+): FoodParseUsageMetadata | null => {
+  return error instanceof FoodParserRequestError ? error.usageMetadata : null;
+};
+
+const buildUsageMetadata = (
+  usage:
+    | { input_tokens: number; output_tokens: number; total_tokens: number }
+    | null
+    | undefined,
+): FoodParseUsageMetadata => {
+  return {
+    model: FOOD_PARSER_MODEL,
+    inputTokens: usage?.input_tokens ?? null,
+    outputTokens: usage?.output_tokens ?? null,
+    totalTokens: usage?.total_tokens ?? null,
+  };
+};
+
 export const parseFoodFromText = async (
   inputText: string,
   correctionText?: string,
   previousEstimate?: PreviousFoodEstimate,
-): Promise<FoodParseResult> => {
+): Promise<FoodParseResultWithUsage> => {
+  let requestAttempted = false;
+
   try {
     logger.info("AI request started", {
       event: "ai.request.started",
@@ -238,7 +277,10 @@ export const parseFoodFromText = async (
       correctionUsed: Boolean(correctionText),
     });
 
-    const response = await getOpenAiClient().responses.parse({
+    const client = getOpenAiClient();
+    requestAttempted = true;
+
+    const response = await client.responses.parse({
       model: FOOD_PARSER_MODEL,
       instructions: FOOD_PARSER_INSTRUCTIONS,
       input: [
@@ -257,9 +299,23 @@ export const parseFoodFromText = async (
       },
     });
 
-    return parseFoodResponse(response.output_parsed, "text");
+    const usageMetadata = buildUsageMetadata(response.usage);
+
+    return {
+      ...usageMetadata,
+      parsed: parseFoodResponse(response.output_parsed, "text", usageMetadata),
+    };
   } catch (error: unknown) {
     captureException(error);
+
+    if (requestAttempted && !(error instanceof FoodParserRequestError)) {
+      throw new FoodParserRequestError(
+        "AI text request failed",
+        buildUsageMetadata(null),
+        { cause: error },
+      );
+    }
+
     throw error;
   }
 };
@@ -269,7 +325,9 @@ export const parseFoodFromPhoto = async ({
   caption,
   correctionText,
   previousEstimate,
-}: ParseFoodFromPhotoInput): Promise<FoodParseResult> => {
+}: ParseFoodFromPhotoInput): Promise<FoodParseResultWithUsage> => {
+  let requestAttempted = false;
+
   try {
     logger.info("AI request started", {
       event: "ai.request.started",
@@ -279,7 +337,10 @@ export const parseFoodFromPhoto = async ({
       correctionUsed: Boolean(correctionText),
     });
 
-    const response = await getOpenAiClient().responses.parse({
+    const client = getOpenAiClient();
+    requestAttempted = true;
+
+    const response = await client.responses.parse({
       model: FOOD_PARSER_MODEL,
       instructions: FOOD_PARSER_INSTRUCTIONS,
       input: [
@@ -303,9 +364,23 @@ export const parseFoodFromPhoto = async ({
       },
     });
 
-    return parseFoodResponse(response.output_parsed, "photo");
+    const usageMetadata = buildUsageMetadata(response.usage);
+
+    return {
+      ...usageMetadata,
+      parsed: parseFoodResponse(response.output_parsed, "photo", usageMetadata),
+    };
   } catch (error: unknown) {
     captureException(error);
+
+    if (requestAttempted && !(error instanceof FoodParserRequestError)) {
+      throw new FoodParserRequestError(
+        "AI photo request failed",
+        buildUsageMetadata(null),
+        { cause: error },
+      );
+    }
+
     throw error;
   }
 };

@@ -11,7 +11,7 @@ FoodSnap is a Telegram-first MVP for logging food via:
 - food photos;
 - food photos with an optional caption/clarification.
 
-The bot is now menu-driven. It estimates calories and macros with OpenAI, persists the parsed nutrition result to Supabase Postgres through Prisma, lets the user tag each meal with a meal type and consumed day through Telegram inline buttons, supports an optional deterministic daily nutrition plan, and exposes a small statistics menu.
+The bot is now menu-driven. It estimates calories and macros with OpenAI, persists the parsed nutrition result to Supabase Postgres through Prisma, records persistent AI usage events for future analytics/admin dashboards, lets the user tag each meal with a meal type and consumed day through Telegram inline buttons, supports an optional deterministic daily nutrition plan, and exposes a small statistics menu.
 
 The current product direction is intentionally narrow:
 
@@ -20,7 +20,7 @@ The current product direction is intentionally narrow:
 - keep storage and architecture ready for a future mobile app.
 - optionally show daily remaining/exceeded nutrition feedback after today's saved meals when the user has configured a nutrition plan.
 
-Do not add analytics, advanced summaries, recommendations, payments, weight tracking, coaching, reminders, or business-heavy features unless explicitly requested.
+Do not add user-facing analytics, advanced summaries, recommendations, payments, weight tracking, coaching, reminders, or business-heavy features unless explicitly requested. The only analytics currently in scope is backend-only AI usage event persistence for later Metabase/admin reporting.
 
 ## Tech Stack
 
@@ -109,6 +109,8 @@ src/
       nutrition-plan.formatter.ts
     usage/
       usage.service.ts
+      ai-cost.ts
+      ai-usage.service.ts
     meals/
       meal.service.ts
     reports/
@@ -144,6 +146,7 @@ Business/data access lives in modules:
 - `src/modules/users/profile.service.ts`
 - `src/modules/users/nutrition-plan.service.ts`
 - `src/modules/usage/usage.service.ts`
+- `src/modules/usage/ai-usage.service.ts`
 - `src/modules/meals/meal.service.ts`
 - `src/modules/reports/report.service.ts`
 
@@ -185,6 +188,15 @@ Profile screen formatting lives in `src/modules/users/profile.formatter.ts`.
 Daily nutrition plan calculations and today progress aggregation live in `src/modules/users/nutrition-plan.service.ts`.
 Nutrition plan and remaining/exceeded feedback formatting lives in `src/modules/users/nutrition-plan.formatter.ts`.
 Daily AI usage limits live in `src/modules/usage/usage.service.ts`.
+Persistent AI usage event writes live in `src/modules/usage/ai-usage.service.ts`.
+AI cost estimation lives in `src/modules/usage/ai-cost.ts`.
+
+AI usage tracking is intentionally narrow:
+
+- track only real OpenAI parser calls;
+- track text food parsing, photo food parsing, and correction parsing;
+- do not track menu actions, callbacks, profile/settings/stats, metadata actions, confirm/delete, blocked requests, invalid input, or timezone selection;
+- persistence failures are best-effort logged/captured and must not break a successful user-facing parse flow.
 
 ## Implemented Telegram Behavior
 
@@ -672,13 +684,16 @@ Then:
 14. Clear the session mode.
 15. Reply with `⏳ Дивлюсь...`.
 16. Call `parseFoodFromText(text)`.
-17. On success, store a `draft_meal` in memory with original text, parsed nutrition, `correctionUsed = false`, and `createdAt`.
-18. Delete the loading message if possible.
-19. Reply with compact `formatFoodParseResult(parsedFood)` and draft review buttons:
+17. The parser returns parsed nutrition plus AI usage metadata: model, input tokens, output tokens, and total tokens when available.
+18. On success, record one `AiUsageEvent` with `type = TEXT_PARSE`, `wasSuccessful = true`, token metadata when available, and estimated cost when known.
+19. Store a `draft_meal` in memory with original text, parsed nutrition, `correctionUsed = false`, and `createdAt`.
+20. Delete the loading message if possible.
+21. Reply with compact `formatFoodParseResult(parsedFood)` and draft review buttons:
    - `✏️ Внести корекцію`
    - `✅ Підтвердити`
    - `🗑 Видалити`
-20. If parsing fails, log the error, delete the loading message if possible, and reply with a compact Ukrainian fallback.
+22. If parsing fails after a real OpenAI request attempt, record one `AiUsageEvent` with `type = TEXT_PARSE`, `wasSuccessful = false`, and null token/cost fields unless metadata is available.
+23. If parsing fails, log the error, delete the loading message if possible, and reply with a compact Ukrainian fallback.
 
 Important: text meals are not written to the database during initial parsing. A `Meal` row is created only after the user presses `✅ Підтвердити`.
 
@@ -748,13 +763,16 @@ Then:
 20. Reply with `⏳ Дивлюсь...`.
 21. Resolve Telegram file URL through `getTelegramFileUrl`.
 22. Call `parseFoodFromPhoto({ imageUrl, caption })`.
-23. On success, store a `draft_meal` in memory with original `fileId`, optional caption, parsed nutrition, `correctionUsed = false`, and `createdAt`.
-24. Delete the loading message if possible.
-25. Reply with compact `formatFoodParseResult(parsedFood)` and draft review buttons:
+23. The parser returns parsed nutrition plus AI usage metadata: model, input tokens, output tokens, and total tokens when available.
+24. On success, record one `AiUsageEvent` with `type = PHOTO_PARSE`, `wasSuccessful = true`, token metadata when available, and estimated cost when known.
+25. Store a `draft_meal` in memory with original `fileId`, optional caption, parsed nutrition, `correctionUsed = false`, and `createdAt`.
+26. Delete the loading message if possible.
+27. Reply with compact `formatFoodParseResult(parsedFood)` and draft review buttons:
    - `✏️ Внести корекцію`
    - `✅ Підтвердити`
    - `🗑 Видалити`
-26. If Telegram file resolving or AI parsing fails, log the error, delete the loading message if possible, and reply with a compact Ukrainian fallback.
+28. If AI parsing fails after a real OpenAI request attempt, record one `AiUsageEvent` with `type = PHOTO_PARSE`, `wasSuccessful = false`, and null token/cost fields unless metadata is available.
+29. If Telegram file resolving or AI parsing fails, log the error, delete the loading message if possible, and reply with a compact Ukrainian fallback.
 
 Multi-photo guard:
 
@@ -865,8 +883,9 @@ If correction text is longer than 500 characters, bot replies:
 9. If usage is available, `processFoodCorrectionInput` calls `usageService.checkAndIncrementUsage(user, profile)` before AI parsing.
 10. Bot calls AI again using the original input plus correction text.
 11. Correction text is treated as high-priority clarification that overrides previous assumptions.
-12. Draft is updated with the new parsed nutrition, `correctionText`, and `correctionUsed = true`.
-13. Bot shows:
+12. On success, record one `AiUsageEvent` with `type = CORRECTION`, `wasSuccessful = true`, token metadata when available, and estimated cost when known.
+13. Draft is updated with the new parsed nutrition, `correctionText`, and `correctionUsed = true`.
+14. Bot shows:
 
 ```text
 Оновив ✏️
@@ -875,6 +894,8 @@ If correction text is longer than 500 characters, bot replies:
 Then it shows the updated compact result with only:
    - `✅ Підтвердити`
    - `🗑 Видалити`
+
+If correction parsing fails after a real OpenAI request attempt, record one `AiUsageEvent` with `type = CORRECTION`, `wasSuccessful = false`, and null token/cost fields unless metadata is available.
 
 Only one correction is allowed for MVP. There is no correction loop or correction history.
 
@@ -1170,13 +1191,20 @@ enum NutritionGoal {
   MUSCLE_GAIN
 }
 
+enum AiUsageEventType {
+  TEXT_PARSE
+  PHOTO_PARSE
+  CORRECTION
+}
+
 model User {
-  id         String   @id @default(uuid()) @db.Uuid
-  telegramId String   @unique
-  createdAt  DateTime @default(now())
-  meals      Meal[]
-  profile    UserProfile?
-  usage      UserUsage?
+  id            String         @id @default(uuid()) @db.Uuid
+  telegramId    String         @unique
+  createdAt     DateTime       @default(now())
+  meals         Meal[]
+  profile       UserProfile?
+  usage         UserUsage?
+  aiUsageEvents AiUsageEvent[]
 }
 
 model Meal {
@@ -1231,6 +1259,25 @@ model UserUsage {
 
   user User @relation(fields: [userId], references: [id])
 }
+
+model AiUsageEvent {
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String           @db.Uuid
+  type             AiUsageEventType
+  model            String
+  inputTokens      Int?
+  outputTokens     Int?
+  totalTokens      Int?
+  estimatedCostUsd Decimal?         @db.Decimal(12, 6)
+  wasSuccessful    Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([type, createdAt])
+}
 ```
 
 Important:
@@ -1252,6 +1299,9 @@ Important:
 - settings delete actions physically delete `Meal` rows and always filter by `userId`.
 - deleting the latest meal uses `createdAt DESC`.
 - clearing today/yesterday uses timezone-derived UTC ranges over `consumedAt`.
+- `AiUsageEvent` persists one row per real AI parse attempt for text, photo, or correction flows.
+- `AiUsageEvent.estimatedCostUsd` is an estimated value derived in code from model pricing constants, not a provider-billed source of truth.
+- unknown models are still persisted, but estimated cost is stored as `null`.
 
 ## Daily AI Usage Limits
 
@@ -1262,6 +1312,8 @@ The daily usage limit applies only to AI parsing requests:
 - text food parsing;
 - photo food parsing;
 - correction parsing.
+
+Separate from `UserUsage`, persistent `AiUsageEvent` rows are written for analytics after real AI request attempts in those same three flows.
 
 It does not block:
 
@@ -1295,7 +1347,15 @@ UX:
 - Correction button and correction text use `checkUsageAvailable` to avoid starting or continuing correction when exhausted.
 - If correction is blocked by usage, the existing draft remains available and the bot shows only confirm/delete buttons under the correction-limit message.
 
-Current migrations create `User`, `Meal`, lifecycle/nutrition fields, meal type/day metadata, `consumedDayConfirmed`, `UserProfile`, `UserProfile.timezone`, optional nutrition plan fields/enums, `UserProfile.plan`, and `UserUsage`.
+Analytics tracking rules:
+
+- blocked requests do not create `AiUsageEvent` rows;
+- invalid text/caption/correction rejected before AI do not create `AiUsageEvent` rows;
+- confirm/delete/menu/stats/profile/settings/timezone/meal metadata actions do not create `AiUsageEvent` rows;
+- exactly one `AiUsageEvent` should be recorded per real parser call attempt;
+- if event persistence fails, capture/log it best-effort and continue the main flow.
+
+Current migrations create `User`, `Meal`, lifecycle/nutrition fields, meal type/day metadata, `consumedDayConfirmed`, `UserProfile`, `UserProfile.timezone`, optional nutrition plan fields/enums, `UserProfile.plan`, `UserUsage`, and `AiUsageEvent`.
 
 ## OpenAI / AI Parsing
 
@@ -1308,6 +1368,16 @@ Current model:
 - `gpt-4.1-mini`
 
 The model is defined as a constant in `src/modules/ai/food-parser.service.ts`.
+
+Parser return shape:
+
+- `parsed` - validated `FoodParseResult`;
+- `model` - current model constant used for the request;
+- `inputTokens` - from `response.usage.input_tokens` when present, else `null`;
+- `outputTokens` - from `response.usage.output_tokens` when present, else `null`;
+- `totalTokens` - from `response.usage.total_tokens` when present, else `null`.
+
+The parser still owns only OpenAI calling and response validation. It does not write analytics rows directly. Analytics persistence is orchestrated in `src/bot/helpers/process-food-input.ts` through `src/modules/usage/ai-usage.service.ts`.
 
 Why this model:
 
@@ -1367,6 +1437,22 @@ That URL is sent to OpenAI as an `input_image`.
 
 Potential issue: Telegram file URLs include the bot token. Do not log full file URLs. Current code logs only `fileId`.
 
+### AI Usage Cost Estimation
+
+Implemented in `src/modules/usage/ai-cost.ts`.
+
+Current supported pricing constants:
+
+- `gpt-4.1-mini`
+- `gpt-4.1`
+
+Rules:
+
+- estimated cost uses model + input tokens + output tokens;
+- unknown model returns `null`;
+- missing token counts return `null`;
+- pricing is isolated in one file and must not be hardcoded inline in orchestration logic.
+
 ## Response Formatting
 
 Formatter:
@@ -1406,6 +1492,7 @@ Current important events:
 - `ai.request.started`
 - `ai.response.parsed`
 - `ai.validation.failed`
+- `ai.usage_event.persistence.failed`
 - `ai.text.parsing.failed`
 - `ai.photo.parsing.failed`
 - `ai.correction.parsing.failed`
@@ -1458,6 +1545,8 @@ Service-level integration:
 
 - AI parsing service captures and rethrows parser errors:
   - `src/modules/ai/food-parser.service.ts`
+- AI usage analytics persistence captures and logs best-effort failures without rethrowing:
+  - `src/modules/usage/ai-usage.service.ts`
 - Meal, report, and profile services wrap DB-facing operations with small local capture/rethrow helpers:
   - `src/modules/meals/meal.service.ts`
   - `src/modules/reports/report.service.ts`
@@ -1572,11 +1661,17 @@ Note: Third-party generated types may contain `interface`/`any`; do not copy tha
 
 This is OK for MVP. If asked to make it configurable, use a small env helper and a sensible default.
 
-### 11. `.env` Is Local
+### 11. AI Usage Event Cost Is Estimated
+
+`AiUsageEvent.estimatedCostUsd` is derived from local pricing constants and token counts.
+
+It is useful for dashboards and directional spend tracking, but it is not a billing-grade source of truth.
+
+### 12. `.env` Is Local
 
 Never print or modify `.env` unless explicitly asked.
 
-### 12. User Timezone Day Handling
+### 13. User Timezone Day Handling
 
 Timezone helpers live in `src/lib/timezone.ts`.
 
@@ -1596,6 +1691,7 @@ If a stored timezone is invalid, helper logic falls back to `UTC` and logs `time
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm prisma:generate
 pnpm prisma:deploy
 pnpm dev
 ```
@@ -1658,6 +1754,22 @@ Expected:
 
 - empty profile shows `Поки порожньо.` and `✏️ Заповнити профіль`;
 - partial profile shows existing values and `—` for missing values;
+
+5. AI usage analytics persistence.
+
+Expected:
+
+- successful text parsing writes one `AiUsageEvent` with `type = TEXT_PARSE` and `wasSuccessful = true`;
+- successful photo parsing writes one `AiUsageEvent` with `type = PHOTO_PARSE` and `wasSuccessful = true`;
+- successful correction parsing writes one `AiUsageEvent` with `type = CORRECTION` and `wasSuccessful = true`;
+- blocked-by-limit flows do not write `AiUsageEvent` rows;
+- invalid text/caption/correction rejected before AI do not write `AiUsageEvent` rows;
+- confirm/delete/menu/stats/profile/settings/timezone/meal metadata actions do not write `AiUsageEvent` rows;
+- if token usage is present in the OpenAI response, `inputTokens`, `outputTokens`, and `totalTokens` are stored;
+- if token usage is absent, token fields are `null`;
+- known models produce `estimatedCostUsd`;
+- unknown models produce `estimatedCostUsd = null`;
+- analytics persistence failure does not break the user-facing parsing flow.
 - partial profile includes `Доповни профіль — статистика буде точніша.`;
 - full profile shows all values including timezone and no missing-data hint;
 - `MALE` renders as `чоловіча`;
