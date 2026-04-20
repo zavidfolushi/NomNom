@@ -192,7 +192,7 @@ export const getTodayReport = async (
   return buildDayReport(
     userId,
     "📅 Сьогодні",
-    "За сьогодні записів поки немає 🙏",
+    "Поки пусто. Що їв?",
     startDate,
     endDate,
   );
@@ -207,7 +207,7 @@ export const getYesterdayReport = async (
   return buildDayReport(
     userId,
     "🌙 Вчора",
-    "За вчора записів поки немає 🙏",
+    "Не записав нічого.",
     startDate,
     endDate,
   );

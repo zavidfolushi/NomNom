@@ -16,7 +16,7 @@ export const formatFoodParseResult = (result: FoodParseResult): string => {
   ];
 
   if (hasNote(result.notes)) {
-    lines.push("", `Примітка: ${result.notes.trim()}`);
+    lines.push("", `Уточнення: ${result.notes.trim()}`);
   }
 
   return lines.join("\n");

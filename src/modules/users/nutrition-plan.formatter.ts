@@ -47,14 +47,14 @@ export const formatNutritionPlanCompletedMessage = (
   return [
     "Готово ✅",
     "",
-    "Твоя орієнтовна денна норма:",
+    "Твоя денна норма:",
     "",
-    `🔥 Калорії: ${profile.targetCalories} ккал`,
+    `🔥 ${profile.targetCalories} ккал`,
     `Б: ${profile.targetProteinGrams} г`,
     `Ж: ${profile.targetFatGrams} г`,
     `В: ${profile.targetCarbGrams} г`,
     "",
-    "Це орієнтовний розрахунок, який можна змінити пізніше в профілі.",
+    "Це приблизні цифри — змінити можна в профілі.",
   ].join("\n");
 };
 
@@ -110,23 +110,23 @@ export const formatNutritionProgressSummary = (
 
   if (remainingLines.length > 0 && exceededLines.length > 0) {
     return [
-      "Залишилось на сьогодні:",
+      "Лишилось:",
       ...remainingLines,
       "",
-      "Перевищення:",
+      "Перебір:",
       ...exceededLines,
     ].join("\n");
   }
 
   if (exceededLines.length > 0) {
     return [
-      "Сьогодні вже є перевищення:",
+      "Сьогодні перебір:",
       ...exceededLines,
     ].join("\n");
   }
 
   return [
-    "Залишилось на сьогодні:",
+    "Лишилось сьогодні:",
     ...remainingLines,
   ].join("\n");
 };

@@ -243,7 +243,7 @@ const editMealFinalConfirmation = async (
     [
       messageText,
       "",
-      `✅ ${formatMealTypeLabel(meal.mealType)} додано до щоденника на ${formatMealDayLabel(day)}`,
+      `${formatMealTypeLabel(meal.mealType)} на ${formatMealDayLabel(day)} ✅`,
       ...(nutritionFeedback ? ["", nutritionFeedback] : []),
     ].join("\n"),
   );

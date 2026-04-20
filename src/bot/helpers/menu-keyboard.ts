@@ -79,14 +79,14 @@ const buildTimezoneCallbackData = (timezone: string): string => {
 
 export const buildMainMenuKeyboard = (): InlineKeyboard => {
   return new InlineKeyboard()
-    .text("➕ Додати запис", buildMenuCallbackData("ADD_ENTRY"))
+    .text("➕ Записати їжу", buildMenuCallbackData("ADD_ENTRY"))
     .row()
     .text("📊 Статистика", buildMenuCallbackData("STATS"))
     .row()
     .text("⚙️ Налаштування", buildMenuCallbackData("SETTINGS"))
     .text("👤 Профіль", buildMenuCallbackData("PROFILE"))
     .row()
-    .text("✅ Завершити", buildMenuCallbackData("FINISH"));
+    .text("✅ Готово", buildMenuCallbackData("FINISH"));
 };
 
 export const buildStatsMenuKeyboard = (): InlineKeyboard => {
@@ -228,8 +228,8 @@ export const buildProfileScreenKeyboard = (
 ): InlineKeyboard => {
   const editLabel = isEmpty ? "✏️ Заповнити профіль" : "✏️ Редагувати профіль";
   const nutritionLabel = hasNutritionPlan
-    ? "🍽 Редагувати денний раціон"
-    : "🍽 Налаштувати денний раціон";
+    ? "🍽 Змінити норму"
+    : "🍽 Порахувати норму";
 
   return new InlineKeyboard()
     .text(editLabel, buildProfileCallbackData("START"))

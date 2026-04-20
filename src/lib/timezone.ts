@@ -235,7 +235,7 @@ export const getYesterdayMiddayUtc = (timezone: string): Date => {
 
 export const formatTimezoneLabel = (timezone: string | null | undefined): string => {
   if (!timezone) {
-    return "—";
+    return "Не вказано.";
   }
 
   for (const options of Object.values(TIMEZONE_OPTIONS_BY_REGION)) {

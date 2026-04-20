@@ -100,7 +100,7 @@ export const formatUserProfile = (profile: UserProfile | null): string => {
     return [
       "👤 Твій профіль",
       "",
-      "Поки що не заповнений 🙏",
+      "Поки порожньо.",
     ].join("\n");
   }
 
@@ -110,7 +110,7 @@ export const formatUserProfile = (profile: UserProfile | null): string => {
     return [
       "👤 Твій профіль",
       "",
-      "Поки що не заповнений 🙏",
+      "Поки порожньо.",
     ].join("\n");
   }
 
@@ -141,7 +141,7 @@ export const formatUserProfile = (profile: UserProfile | null): string => {
   }
 
   if (!isFullyFilled(profileData)) {
-    lines.push("", "Заповни профіль, щоб отримувати точнішу статистику");
+    lines.push("", "Доповни профіль — статистика буде точніша.");
   }
 
   return lines.join("\n");
