@@ -3,16 +3,19 @@ import {
   handleProfileTextInput,
   promptTimezoneSelection,
 } from "@/bot/handlers/profile-onboarding-handler.js";
+import { buildDraftMealFinalKeyboard } from "@/bot/helpers/draft-meal-keyboard.js";
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import {
   processFoodCorrectionInput,
   processFoodTextInput,
 } from "@/bot/helpers/process-food-input.js";
 import {
+  clearSessionMode,
   getSessionMode,
   setPendingAction,
 } from "@/bot/helpers/session-state.js";
 import {
+  CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
   IDLE_INPUT_MESSAGE,
   DRAFT_MEAL_EXPIRED_MESSAGE,
   INVALID_CORRECTION_MESSAGE,
@@ -22,6 +25,7 @@ import {
 } from "@/bot/messages.js";
 import { isValidFoodText } from "@/bot/helpers/food-input-guard.js";
 import { logger } from "@/lib/logger.js";
+import { usageService } from "@/modules/usage/usage.service.js";
 import { getUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
@@ -53,6 +57,28 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
   if (sessionMode === "awaiting_correction") {
     if (!isValidFoodText(trimmedText)) {
       await ctx.reply(INVALID_CORRECTION_MESSAGE);
+      return;
+    }
+
+    try {
+      const user = await getOrCreateUser(telegramUserIdText);
+      const profile = await getUserProfile(user.id);
+
+      if (!(await usageService.checkUsageAvailable(user, profile))) {
+        clearSessionMode(telegramUserIdText);
+        await ctx.reply(CORRECTION_USAGE_LIMIT_REACHED_MESSAGE, {
+          reply_markup: buildDraftMealFinalKeyboard(),
+        });
+        return;
+      }
+    } catch (error: unknown) {
+      logger.error("Correction usage guard failed", {
+        event: "correction.usage_guard.failed",
+        error,
+        telegramUserId,
+      });
+
+      await ctx.reply(USER_PROCESSING_FALLBACK_MESSAGE);
       return;
     }
 

@@ -4,6 +4,7 @@ import { GrammyError } from "grammy";
 
 import type { BotContext } from "@/bot/create-bot.js";
 import {
+  buildDraftMealFinalKeyboard,
   DRAFT_MEAL_CALLBACK_PREFIX,
   DRAFT_MEAL_CONFIRM_ACTION,
   DRAFT_MEAL_CORRECT_ACTION,
@@ -28,6 +29,7 @@ import {
   replyWithMealMetadata,
 } from "@/bot/helpers/process-food-input.js";
 import {
+  CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
   CORRECTION_PROMPT_MESSAGE,
   DRAFT_MEAL_CANCELLED_MESSAGE,
   DRAFT_MEAL_EXPIRED_MESSAGE,
@@ -43,6 +45,7 @@ import {
   markMealAsYesterday,
   updateMealType,
 } from "@/modules/meals/meal.service.js";
+import { usageService } from "@/modules/usage/usage.service.js";
 import { formatNutritionProgressSummary } from "@/modules/users/nutrition-plan.formatter.js";
 import { getTodayNutritionProgressSummary } from "@/modules/users/nutrition-plan.service.js";
 import { getUserProfile } from "@/modules/users/profile.service.js";
@@ -299,6 +302,18 @@ export const handleDraftMealCallback = async (
     if (draftMeal.data.correctionUsed) {
       await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
       await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+      return;
+    }
+
+    const user = await getOrCreateUser(telegramUserIdText);
+    const profile = await getUserProfile(user.id);
+
+    if (!(await usageService.checkUsageAvailable(user, profile))) {
+      await ctx.editMessageReplyMarkup();
+      await ctx.reply(CORRECTION_USAGE_LIMIT_REACHED_MESSAGE, {
+        reply_markup: buildDraftMealFinalKeyboard(),
+      });
+      await ctx.answerCallbackQuery();
       return;
     }
 

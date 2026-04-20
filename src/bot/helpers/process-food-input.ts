@@ -17,17 +17,26 @@ import {
   setDraftMeal,
 } from "@/bot/helpers/session-state.js";
 import {
+  isFoodInputTooLong,
+} from "@/bot/helpers/food-input-guard.js";
+import {
   AI_PROCESSING_FALLBACK_MESSAGE,
   ANALYSIS_LOADING_MESSAGE,
   CORRECTION_APPLIED_MESSAGE,
+  CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
+  DAILY_USAGE_LIMIT_REACHED_MESSAGE,
+  FOOD_INPUT_TOO_LONG_MESSAGE,
   PHOTO_AI_PROCESSING_FALLBACK_MESSAGE,
   TIMEZONE_SET_ANALYZING_MESSAGE,
+  USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
 import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
 import { parseFoodFromPhoto, parseFoodFromText } from "@/modules/ai/food-parser.service.js";
 import { formatFoodParseResult } from "@/modules/ai/food-response.formatter.js";
 import { createCompletedMeal } from "@/modules/meals/meal.service.js";
+import { usageService } from "@/modules/usage/usage.service.js";
+import { getOrCreateUserProfile } from "@/modules/users/profile.service.js";
 import { getOrCreateUser } from "@/modules/users/user.service.js";
 
 type ProcessFoodInputOptions = {
@@ -40,6 +49,42 @@ type ConfirmedDraftMeal = {
 };
 
 export type FoodCorrectionProcessResult = "completed" | "expired" | "missing";
+
+const ensureUsageAllowed = async (
+  ctx: BotContext,
+  telegramUserIdText: string,
+  telegramUserId: number,
+  source: "text" | "photo" | "correction",
+  replyWithLimitMessage?: () => Promise<void>,
+): Promise<boolean> => {
+  try {
+    const user = await getOrCreateUser(telegramUserIdText);
+    const profile = await getOrCreateUserProfile(user.id);
+    const result = await usageService.checkAndIncrementUsage(user, profile);
+
+    if (!result.allowed) {
+      if (replyWithLimitMessage) {
+        await replyWithLimitMessage();
+      } else {
+        await ctx.reply(DAILY_USAGE_LIMIT_REACHED_MESSAGE);
+      }
+
+      return false;
+    }
+
+    return true;
+  } catch (error: unknown) {
+    logger.error("Usage guard failed", {
+      event: "usage.guard.failed",
+      error,
+      telegramUserId,
+      source,
+    });
+
+    await ctx.reply(USER_PROCESSING_FALLBACK_MESSAGE);
+    return false;
+  }
+};
 
 const replyWithDraftReview = async (
   ctx: BotContext,
@@ -70,6 +115,17 @@ export const processFoodTextInput = async (
   text: string,
   options: ProcessFoodInputOptions = {},
 ): Promise<void> => {
+  const trimmedText = text.trim();
+
+  if (isFoodInputTooLong(trimmedText)) {
+    await ctx.reply(FOOD_INPUT_TOO_LONG_MESSAGE);
+    return;
+  }
+
+  if (!(await ensureUsageAllowed(ctx, telegramUserIdText, telegramUserId, "text"))) {
+    return;
+  }
+
   await deleteStoredHelperMessage(ctx, telegramUserIdText);
   clearSessionMode(telegramUserIdText);
 
@@ -78,10 +134,10 @@ export const processFoodTextInput = async (
   );
 
   try {
-    const parsedFood = await parseFoodFromText(text);
+    const parsedFood = await parseFoodFromText(trimmedText);
     setDraftMeal(telegramUserIdText, {
       kind: "text",
-      text,
+      text: trimmedText,
       parsed: parsedFood,
       correctionUsed: false,
     });
@@ -108,6 +164,17 @@ export const processFoodPhotoInput = async (
   caption?: string,
   options: ProcessFoodInputOptions = {},
 ): Promise<void> => {
+  const trimmedCaption = caption?.trim();
+
+  if (trimmedCaption && isFoodInputTooLong(trimmedCaption)) {
+    await ctx.reply(FOOD_INPUT_TOO_LONG_MESSAGE);
+    return;
+  }
+
+  if (!(await ensureUsageAllowed(ctx, telegramUserIdText, telegramUserId, "photo"))) {
+    return;
+  }
+
   await deleteStoredHelperMessage(ctx, telegramUserIdText);
   clearSessionMode(telegramUserIdText);
 
@@ -118,10 +185,10 @@ export const processFoodPhotoInput = async (
   try {
     const imageUrl = await getTelegramFileUrl(ctx, fileId);
     const parsedFood = await parseFoodFromPhoto(
-      caption
+      trimmedCaption
         ? {
             imageUrl,
-            caption,
+            caption: trimmedCaption,
           }
         : {
             imageUrl,
@@ -129,11 +196,11 @@ export const processFoodPhotoInput = async (
     );
     setDraftMeal(
       telegramUserIdText,
-      caption
+      trimmedCaption
         ? {
             kind: "photo",
             fileId,
-            caption,
+            caption: trimmedCaption,
             parsed: parsedFood,
             correctionUsed: false,
           }
@@ -193,6 +260,13 @@ export const processFoodCorrectionInput = async (
   telegramUserId: number,
   correctionText: string,
 ): Promise<FoodCorrectionProcessResult> => {
+  const trimmedCorrectionText = correctionText.trim();
+
+  if (isFoodInputTooLong(trimmedCorrectionText)) {
+    await ctx.reply(FOOD_INPUT_TOO_LONG_MESSAGE);
+    return "completed";
+  }
+
   if (clearExpiredDraftMeal(telegramUserIdText)) {
     return "expired";
   }
@@ -204,6 +278,23 @@ export const processFoodCorrectionInput = async (
     return "missing";
   }
 
+  if (
+    !(await ensureUsageAllowed(
+      ctx,
+      telegramUserIdText,
+      telegramUserId,
+      "correction",
+      async () => {
+        clearSessionMode(telegramUserIdText);
+        await ctx.reply(CORRECTION_USAGE_LIMIT_REACHED_MESSAGE, {
+          reply_markup: buildDraftMealFinalKeyboard(),
+        });
+      },
+    ))
+  ) {
+    return "completed";
+  }
+
   const loadingMessage = await ctx.reply(ANALYSIS_LOADING_MESSAGE);
 
   try {
@@ -211,13 +302,13 @@ export const processFoodCorrectionInput = async (
       draftMeal.data.kind === "text"
         ? await parseFoodFromText(
             draftMeal.data.text,
-            correctionText,
+            trimmedCorrectionText,
             draftMeal.data.parsed,
           )
         : await parseFoodFromPhoto({
             imageUrl: await getTelegramFileUrl(ctx, draftMeal.data.fileId),
             ...(draftMeal.data.caption ? { caption: draftMeal.data.caption } : {}),
-            correctionText,
+            correctionText: trimmedCorrectionText,
             previousEstimate: draftMeal.data.parsed,
           });
 
@@ -228,7 +319,7 @@ export const processFoodCorrectionInput = async (
             kind: "text",
             text: draftMeal.data.text,
             parsed: parsedFood,
-            correctionText,
+            correctionText: trimmedCorrectionText,
             correctionUsed: true,
           }
         : draftMeal.data.caption
@@ -237,14 +328,14 @@ export const processFoodCorrectionInput = async (
               fileId: draftMeal.data.fileId,
               caption: draftMeal.data.caption,
               parsed: parsedFood,
-              correctionText,
+              correctionText: trimmedCorrectionText,
               correctionUsed: true,
             }
           : {
               kind: "photo",
               fileId: draftMeal.data.fileId,
               parsed: parsedFood,
-              correctionText,
+              correctionText: trimmedCorrectionText,
               correctionUsed: true,
             },
     );

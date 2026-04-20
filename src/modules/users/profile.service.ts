@@ -2,6 +2,8 @@ import type { Sex, UserProfile } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma.js";
 
+export const INTERNAL_TELEGRAM_IDS = ["333076636"];
+
 export type CompleteUserProfileInput = {
   age: number;
   sex: Sex;
@@ -10,9 +12,24 @@ export type CompleteUserProfileInput = {
   timezone: string;
 };
 
+const resolveUserPlan = (telegramId: string): string => {
+  return INTERNAL_TELEGRAM_IDS.includes(telegramId) ? "internal" : "pro";
+};
+
 export const getOrCreateUserProfile = async (
   userId: string,
 ): Promise<UserProfile> => {
+  const user = await prisma.user.findUnique({
+    where: {
+      id: userId,
+    },
+    select: {
+      telegramId: true,
+    },
+  });
+
+  const plan = user ? resolveUserPlan(user.telegramId) : "pro";
+
   const existingProfile = await prisma.userProfile.findUnique({
     where: {
       userId,
@@ -20,12 +37,24 @@ export const getOrCreateUserProfile = async (
   });
 
   if (existingProfile) {
+    if (existingProfile.plan !== plan) {
+      return prisma.userProfile.update({
+        where: {
+          userId,
+        },
+        data: {
+          plan,
+        },
+      });
+    }
+
     return existingProfile;
   }
 
   return prisma.userProfile.create({
     data: {
       userId,
+      plan,
     },
   });
 };

@@ -1,4 +1,5 @@
 const MIN_FOOD_DESCRIPTION_LENGTH = 5;
+export const MAX_FOOD_INPUT_LENGTH = 500;
 
 export const isValidFoodText = (text: string): boolean => {
   const trimmedText = text.trim();
@@ -18,6 +19,10 @@ export const isValidPhotoCaption = (caption?: string): boolean => {
   }
 
   return isValidFoodText(trimmedCaption);
+};
+
+export const isFoodInputTooLong = (text: string): boolean => {
+  return text.trim().length > MAX_FOOD_INPUT_LENGTH;
 };
 
 export const isUnsupportedMultiPhotoInput = (

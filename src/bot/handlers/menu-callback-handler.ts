@@ -28,6 +28,7 @@ import {
 } from "@/bot/helpers/session-state.js";
 import {
   ADD_ENTRY_MESSAGE,
+  DAILY_USAGE_LIMIT_REACHED_MESSAGE,
   FINISH_SESSION_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
@@ -64,6 +65,7 @@ import {
   getTodayReport,
   getYesterdayReport,
 } from "@/modules/reports/report.service.js";
+import { usageService } from "@/modules/usage/usage.service.js";
 import {
   formatUserProfile,
   isNutritionPlanConfigured,
@@ -194,6 +196,16 @@ const handleAddEntry = async (
   ctx: BotContext,
   telegramUserId: string,
 ): Promise<void> => {
+  const user = await getOrCreateUser(telegramUserId);
+  const profile = await getUserProfile(user.id);
+
+  if (!(await usageService.checkUsageAvailable(user, profile))) {
+    await ctx.editMessageText(DAILY_USAGE_LIMIT_REACHED_MESSAGE, {
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
   setSessionMode(telegramUserId, "awaiting_food");
 
   try {

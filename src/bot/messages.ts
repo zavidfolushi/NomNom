@@ -116,6 +116,26 @@ export const INVALID_FOOD_INPUT_MESSAGE = [
   "Скинь фото або опиши словами — одну страву.",
 ].join("\n");
 
+export const FOOD_INPUT_TOO_LONG_MESSAGE = [
+  "Опиши коротше.",
+  "Достатньо однієї страви.",
+].join("\n");
+
+export const DAILY_USAGE_LIMIT_REACHED_MESSAGE = [
+  "На сьогодні достатньо",
+  "",
+  "Я вже порахував багато прийомів їжі.",
+  "Ліміт оновлюється щодня.",
+  "",
+  "Поки можеш подивитись статистику або керувати записами.",
+].join("\n");
+
+export const CORRECTION_USAGE_LIMIT_REACHED_MESSAGE = [
+  "Сьогодні вже достатньо підрахунків.",
+  "",
+  "Можеш підтвердити цей запис або видалити його.",
+].join("\n");
+
 export const TEXT_RECEIVED_MESSAGE = "Текст отримано.";
 
 export const TEXT_ECHO_PREFIX = "Ти написав:";
