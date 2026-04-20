@@ -2,6 +2,7 @@ import type { Meal, MealType } from "@prisma/client";
 import { MealStatus, MealType as PrismaMealType } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma.js";
+import { captureException } from "@/lib/monitoring.js";
 import {
   getLast7DaysRangeUtc,
   getTodayRangeUtc,
@@ -23,6 +24,15 @@ type CompleteNutritionMeal = Meal & {
   fatGrams: number;
   carbGrams: number;
   consumedAt: Date;
+};
+
+const captureReportOperation = async <T>(operation: () => Promise<T>): Promise<T> => {
+  try {
+    return await operation();
+  } catch (error: unknown) {
+    captureException(error);
+    throw error;
+  }
 };
 
 export type ReportMeal = {
@@ -187,30 +197,34 @@ export const getTodayReport = async (
   userId: string,
   timezone: string,
 ): Promise<DayReport> => {
-  const { startDate, endDate } = getTodayRangeUtc(timezone);
+  return captureReportOperation(() => {
+    const { startDate, endDate } = getTodayRangeUtc(timezone);
 
-  return buildDayReport(
-    userId,
-    "📅 Сьогодні",
-    "Поки пусто. Що їв?",
-    startDate,
-    endDate,
-  );
+    return buildDayReport(
+      userId,
+      "📅 Сьогодні",
+      "Поки пусто. Що їв?",
+      startDate,
+      endDate,
+    );
+  });
 };
 
 export const getYesterdayReport = async (
   userId: string,
   timezone: string,
 ): Promise<DayReport> => {
-  const { startDate, endDate } = getYesterdayRangeUtc(timezone);
+  return captureReportOperation(() => {
+    const { startDate, endDate } = getYesterdayRangeUtc(timezone);
 
-  return buildDayReport(
-    userId,
-    "🌙 Вчора",
-    "Не записав нічого.",
-    startDate,
-    endDate,
-  );
+    return buildDayReport(
+      userId,
+      "🌙 Вчора",
+      "Не записав нічого.",
+      startDate,
+      endDate,
+    );
+  });
 };
 
 const formatLocalDateKey = (date: Date): string => {
@@ -225,28 +239,30 @@ export const getSevenDayAverageReport = async (
   userId: string,
   timezone: string,
 ): Promise<SevenDayAverageReport> => {
-  const { startDate, endDate } = getLast7DaysRangeUtc(timezone);
-  const meals = await getCompletedNutritionMealsBetween(userId, startDate, endDate);
-  const uniqueDaysWithRecords = new Set(
-    meals.map((meal) => formatLocalDateKey(getUserLocalNow(timezone, meal.consumedAt))),
-  );
+  return captureReportOperation(async () => {
+    const { startDate, endDate } = getLast7DaysRangeUtc(timezone);
+    const meals = await getCompletedNutritionMealsBetween(userId, startDate, endDate);
+    const uniqueDaysWithRecords = new Set(
+      meals.map((meal) => formatLocalDateKey(getUserLocalNow(timezone, meal.consumedAt))),
+    );
 
-  if (uniqueDaysWithRecords.size < 5) {
+    if (uniqueDaysWithRecords.size < 5) {
+      return {
+        hasEnoughData: false,
+      };
+    }
+
+    const reportMeals = meals.map(toReportMeal);
+    const totals = reportMeals.reduce(addMealToTotals, emptyTotals());
+
     return {
-      hasEnoughData: false,
+      hasEnoughData: true,
+      totals: {
+        calories: Math.round(totals.calories / 7),
+        proteinGrams: Math.round(totals.proteinGrams / 7),
+        fatGrams: Math.round(totals.fatGrams / 7),
+        carbGrams: Math.round(totals.carbGrams / 7),
+      },
     };
-  }
-
-  const reportMeals = meals.map(toReportMeal);
-  const totals = reportMeals.reduce(addMealToTotals, emptyTotals());
-
-  return {
-    hasEnoughData: true,
-    totals: {
-      calories: Math.round(totals.calories / 7),
-      proteinGrams: Math.round(totals.proteinGrams / 7),
-      fatGrams: Math.round(totals.fatGrams / 7),
-      carbGrams: Math.round(totals.carbGrams / 7),
-    },
-  };
+  });
 };

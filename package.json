@@ -19,6 +19,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.7.0",
     "@prisma/client": "^7.7.0",
+    "@sentry/node": "^10.49.0",
     "dotenv": "^17.4.2",
     "grammy": "^1.42.0",
     "openai": "^6.34.0",

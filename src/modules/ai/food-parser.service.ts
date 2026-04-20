@@ -1,6 +1,7 @@
 import { zodTextFormat } from "openai/helpers/zod";
 
 import { logger } from "@/lib/logger.js";
+import { captureException } from "@/lib/monitoring.js";
 import { getOpenAiClient } from "@/lib/openai/client.js";
 import { foodParseResultSchema } from "@/modules/ai/food-parser.schema.js";
 import type {
@@ -229,33 +230,38 @@ export const parseFoodFromText = async (
   correctionText?: string,
   previousEstimate?: PreviousFoodEstimate,
 ): Promise<FoodParseResult> => {
-  logger.info("AI request started", {
-    event: "ai.request.started",
-    source: "text",
-    model: FOOD_PARSER_MODEL,
-    correctionUsed: Boolean(correctionText),
-  });
+  try {
+    logger.info("AI request started", {
+      event: "ai.request.started",
+      source: "text",
+      model: FOOD_PARSER_MODEL,
+      correctionUsed: Boolean(correctionText),
+    });
 
-  const response = await getOpenAiClient().responses.parse({
-    model: FOOD_PARSER_MODEL,
-    instructions: FOOD_PARSER_INSTRUCTIONS,
-    input: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "input_text",
-            text: buildTextPrompt(inputText, correctionText, previousEstimate),
-          },
-        ],
+    const response = await getOpenAiClient().responses.parse({
+      model: FOOD_PARSER_MODEL,
+      instructions: FOOD_PARSER_INSTRUCTIONS,
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: buildTextPrompt(inputText, correctionText, previousEstimate),
+            },
+          ],
+        },
+      ],
+      text: {
+        format: zodTextFormat(foodParseResultSchema, FOOD_PARSE_FORMAT_NAME),
       },
-    ],
-    text: {
-      format: zodTextFormat(foodParseResultSchema, FOOD_PARSE_FORMAT_NAME),
-    },
-  });
+    });
 
-  return parseFoodResponse(response.output_parsed, "text");
+    return parseFoodResponse(response.output_parsed, "text");
+  } catch (error: unknown) {
+    captureException(error);
+    throw error;
+  }
 };
 
 export const parseFoodFromPhoto = async ({
@@ -264,37 +270,42 @@ export const parseFoodFromPhoto = async ({
   correctionText,
   previousEstimate,
 }: ParseFoodFromPhotoInput): Promise<FoodParseResult> => {
-  logger.info("AI request started", {
-    event: "ai.request.started",
-    source: "photo",
-    model: FOOD_PARSER_MODEL,
-    hasCaption: Boolean(caption),
-    correctionUsed: Boolean(correctionText),
-  });
+  try {
+    logger.info("AI request started", {
+      event: "ai.request.started",
+      source: "photo",
+      model: FOOD_PARSER_MODEL,
+      hasCaption: Boolean(caption),
+      correctionUsed: Boolean(correctionText),
+    });
 
-  const response = await getOpenAiClient().responses.parse({
-    model: FOOD_PARSER_MODEL,
-    instructions: FOOD_PARSER_INSTRUCTIONS,
-    input: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "input_text",
-            text: buildPhotoPrompt(caption, correctionText, previousEstimate),
-          },
-          {
-            type: "input_image",
-            image_url: imageUrl,
-            detail: "low",
-          },
-        ],
+    const response = await getOpenAiClient().responses.parse({
+      model: FOOD_PARSER_MODEL,
+      instructions: FOOD_PARSER_INSTRUCTIONS,
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: buildPhotoPrompt(caption, correctionText, previousEstimate),
+            },
+            {
+              type: "input_image",
+              image_url: imageUrl,
+              detail: "low",
+            },
+          ],
+        },
+      ],
+      text: {
+        format: zodTextFormat(foodParseResultSchema, FOOD_PARSE_FORMAT_NAME),
       },
-    ],
-    text: {
-      format: zodTextFormat(foodParseResultSchema, FOOD_PARSE_FORMAT_NAME),
-    },
-  });
+    });
 
-  return parseFoodResponse(response.output_parsed, "photo");
+    return parseFoodResponse(response.output_parsed, "photo");
+  } catch (error: unknown) {
+    captureException(error);
+    throw error;
+  }
 };
