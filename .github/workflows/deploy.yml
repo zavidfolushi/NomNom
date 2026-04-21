@@ -26,10 +26,4 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd /root/NomNom
-            git pull origin master
-            pnpm install --frozen-lockfile
-            pnpm prisma:generate
-            pnpm prisma:deploy
-            pnpm build
-            pm2 restart nomnom || pm2 start "pnpm start" --name nomnom
-            pm2 save
+            bash scripts/deploy.sh

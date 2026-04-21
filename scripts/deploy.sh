@@ -5,7 +5,7 @@ echo "Deploy started at $(date)"
 
 cd /root/NomNom
 
-git pull origin main
+git pull origin master
 pnpm install --frozen-lockfile
 pnpm prisma:generate
 pnpm prisma:deploy

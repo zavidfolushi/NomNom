@@ -71,6 +71,45 @@ Notes:
 - `pnpm prisma:deploy` applies existing migrations to Supabase.
 - `pnpm prisma:migrate` is for creating new development migrations.
 
+## Deployment
+
+Production is deployed to a single Ubuntu VPS over SSH from GitHub Actions.
+
+- Workflow file: `.github/workflows/deploy.yml`.
+- Trigger branch: `master`.
+- Runner: `ubuntu-latest`.
+- Workflow steps:
+  - checkout repository with `actions/checkout@v4`;
+  - setup Node.js 20 with `actions/setup-node@v4`;
+  - connect over SSH with `appleboy/ssh-action@v1.0.3`.
+- Required GitHub Actions secrets:
+  - `SERVER_HOST`;
+  - `SERVER_USER`;
+  - `SERVER_SSH_KEY`.
+- Remote project directory: `/root/NomNom`.
+- Remote deploy command:
+
+```bash
+cd /root/NomNom
+bash scripts/deploy.sh
+```
+
+The server-side deploy script lives at `scripts/deploy.sh`.
+It uses `set -e`, prints the deploy start time, changes into `/root/NomNom`, and runs:
+
+```bash
+git pull origin main
+pnpm install --frozen-lockfile
+pnpm prisma:generate
+pnpm prisma:deploy
+pnpm build
+pm2 restart nomnom || pm2 start dist/index.js --name nomnom
+pm2 save
+```
+
+The production pm2 process name is `nomnom`.
+The deploy script must not contain hardcoded secrets.
+
 ## TypeScript Path Aliases
 
 Source imports use the `@/...` alias for files under `src`.
