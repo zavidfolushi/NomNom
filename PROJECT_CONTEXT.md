@@ -51,6 +51,9 @@ Required variables:
 ```bash
 pnpm install
 pnpm dev
+pnpm build
+pnpm start
+pnpm start:prod
 pnpm prisma:deploy
 pnpm prisma:generate
 pnpm prisma:migrate -- --name migration_name
@@ -61,9 +64,27 @@ pnpm exec tsc --noEmit
 Notes:
 
 - `pnpm dev` starts the bot with long polling.
+- `pnpm build` compiles TypeScript to `dist` and runs `tsc-alias` so compiled `@/...` imports become Node-compatible relative imports.
+- `pnpm start` runs the compiled bot from `dist/index.js`.
+- `pnpm start:prod` currently runs the same compiled entrypoint as `pnpm start`.
 - There is no webhook setup.
 - `pnpm prisma:deploy` applies existing migrations to Supabase.
 - `pnpm prisma:migrate` is for creating new development migrations.
+
+## TypeScript Path Aliases
+
+Source imports use the `@/...` alias for files under `src`.
+
+Alias configuration lives in `tsconfig.json`:
+
+- `baseUrl` is the repo root.
+- `@/*` maps to `src/*`.
+- `rootDir` is `src`.
+- `outDir` is `dist`.
+
+Development uses `tsx`, which supports the source alias flow.
+Production builds use `tsc` followed by `tsc-alias`; do not replace `@/...` imports with relative imports in source files.
+Do not add runtime alias hooks or bundlers unless the user explicitly asks.
 
 ## Current Folder Structure
 
@@ -1691,9 +1712,11 @@ If a stored timezone is invalid, helper logic falls back to `UTC` and logs `time
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm build
 pnpm prisma:generate
 pnpm prisma:deploy
 pnpm dev
+pnpm start
 ```
 
 ### Sentry
