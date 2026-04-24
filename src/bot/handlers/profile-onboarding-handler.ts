@@ -19,7 +19,6 @@ import {
 import { processPendingFoodAction } from "@/bot/helpers/process-food-input.js";
 import {
   handleStaleCallback,
-  removeCallbackKeyboard,
 } from "@/bot/helpers/stale-callback.js";
 import {
   clearPendingAction,
@@ -54,10 +53,12 @@ import {
   PROFILE_WEIGHT_QUESTION,
   TIMEZONE_SET_MESSAGE,
   TIMEZONE_REGION_QUESTION,
+  TIMEZONE_CITY_QUESTION,
 } from "@/bot/messages.js";
 import { logger } from "@/lib/logger.js";
 import {
   isValidTimezone,
+  TIMEZONE_OPTIONS_BY_REGION,
   type TimezoneRegion,
 } from "@/lib/timezone.js";
 import {
@@ -67,6 +68,8 @@ import {
 } from "@/modules/users/profile.service.js";
 import { hasRequiredNutritionProfileFields } from "@/modules/users/profile.formatter.js";
 import {
+  formatActivityLevelLabel,
+  formatNutritionGoalLabel,
   formatNutritionPlanCompletedMessage,
 } from "@/modules/users/nutrition-plan.formatter.js";
 import { completeNutritionPlan } from "@/modules/users/nutrition-plan.service.js";
@@ -264,6 +267,26 @@ const getNextStep = (step: OnboardingStep): OnboardingStep | null => {
   }
 };
 
+const formatCompletedStepMessage = (question: string, answer: string): string => {
+  return [question, `✅ ${answer}`].join("\n");
+};
+
+const formatSexLabel = (sex: Sex): string => {
+  return sex === Sex.MALE ? "Чоловіча" : "Жіноча";
+};
+
+const formatTimezoneLabel = (timezone: string): string => {
+  for (const options of Object.values(TIMEZONE_OPTIONS_BY_REGION)) {
+    const option = options.find((item) => item.timezone === timezone);
+
+    if (option) {
+      return option.label;
+    }
+  }
+
+  return timezone;
+};
+
 const askStepQuestion = async (
   ctx: BotContext,
   step: OnboardingStep,
@@ -384,7 +407,7 @@ const completeNutritionPlanFlow = async (
   }
 
   clearSessionMode(telegramUserId);
-  await ctx.editMessageText(formatNutritionPlanCompletedMessage(profile));
+  await ctx.reply(formatNutritionPlanCompletedMessage(profile));
   await ctx.reply(MAIN_MENU_MESSAGE, {
     reply_markup: buildMainMenuKeyboard(),
   });
@@ -522,7 +545,8 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
       }
 
       clearSessionMode(telegramUserIdText);
-      await ctx.editMessageText(MAIN_MENU_MESSAGE, {
+      await ctx.editMessageReplyMarkup();
+      await ctx.reply(MAIN_MENU_MESSAGE, {
         reply_markup: buildMainMenuKeyboard(),
       });
       await ctx.answerCallbackQuery();
@@ -560,7 +584,8 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
       }
 
       startNutritionPlanSession(telegramUserIdText);
-      await ctx.editMessageText(NUTRITION_ACTIVITY_QUESTION, {
+      await ctx.editMessageReplyMarkup();
+      await ctx.reply(NUTRITION_ACTIVITY_QUESTION, {
         reply_markup: buildNutritionActivityKeyboard(),
       });
       await ctx.answerCallbackQuery();
@@ -587,7 +612,13 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
           activityLevel: action.activityLevel,
         },
       });
-      await ctx.editMessageText(NUTRITION_GOAL_QUESTION, {
+      await ctx.editMessageText(
+        formatCompletedStepMessage(
+          NUTRITION_ACTIVITY_QUESTION,
+          formatActivityLevelLabel(action.activityLevel),
+        ),
+      );
+      await ctx.reply(NUTRITION_GOAL_QUESTION, {
         reply_markup: buildNutritionGoalKeyboard(),
       });
       await ctx.answerCallbackQuery();
@@ -600,6 +631,12 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
         return;
       }
 
+      await ctx.editMessageText(
+        formatCompletedStepMessage(
+          NUTRITION_GOAL_QUESTION,
+          formatNutritionGoalLabel(action.goal),
+        ),
+      );
       await completeNutritionPlanFlow(ctx, telegramUserIdText, action.goal);
       await ctx.answerCallbackQuery();
       return;
@@ -623,7 +660,8 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
         step: "timezone",
       });
 
-      await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
+      await ctx.editMessageReplyMarkup();
+      await ctx.reply(TIMEZONE_CITY_QUESTION, {
         reply_markup: buildTimezoneKeyboard(action.region),
       });
       await ctx.answerCallbackQuery();
@@ -661,7 +699,12 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
         clearPendingAction(telegramUserIdText);
 
         if (pendingAction) {
-          await ctx.editMessageReplyMarkup();
+          await ctx.editMessageText(
+            formatCompletedStepMessage(
+              TIMEZONE_CITY_QUESTION,
+              formatTimezoneLabel(action.timezone),
+            ),
+          );
           await ctx.answerCallbackQuery();
           await processPendingFoodAction(
             ctx,
@@ -672,7 +715,13 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
           return;
         } else {
           clearSessionMode(telegramUserIdText);
-          await ctx.editMessageText(TIMEZONE_SET_MESSAGE);
+          await ctx.editMessageText(
+            formatCompletedStepMessage(
+              TIMEZONE_CITY_QUESTION,
+              formatTimezoneLabel(action.timezone),
+            ),
+          );
+          await ctx.reply(TIMEZONE_SET_MESSAGE);
           await ctx.reply(MAIN_MENU_MESSAGE, {
             reply_markup: buildMainMenuKeyboard(),
           });
@@ -681,11 +730,16 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
         return;
       }
 
+      await ctx.editMessageText(
+        formatCompletedStepMessage(
+          TIMEZONE_CITY_QUESTION,
+          formatTimezoneLabel(action.timezone),
+        ),
+      );
       await completeProfileFlow(ctx, telegramUserIdText, {
         ...session.draft,
         timezone: action.timezone,
       });
-      await removeCallbackKeyboard(ctx);
       await ctx.answerCallbackQuery();
       return;
     }
@@ -716,7 +770,10 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
       },
     });
 
-    await editToStepQuestion(ctx, nextStep);
+    await ctx.editMessageText(
+      formatCompletedStepMessage(PROFILE_SEX_QUESTION, formatSexLabel(action.sex)),
+    );
+    await askStepQuestion(ctx, nextStep);
     await ctx.answerCallbackQuery();
   } catch (error: unknown) {
     logger.error("Profile onboarding callback failed", {

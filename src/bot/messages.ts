@@ -25,6 +25,8 @@ export const TIMEZONE_REQUIRED_MESSAGE = [
 
 export const TIMEZONE_REGION_QUESTION = "🌍 Де ти зараз?";
 
+export const TIMEZONE_CITY_QUESTION = "Обери місто / часовий пояс 👇";
+
 export const TIMEZONE_UPDATED_MESSAGE = "Часовий пояс оновлено ✅";
 
 export const TIMEZONE_SET_MESSAGE = "Часовий пояс оновлено ✅";
