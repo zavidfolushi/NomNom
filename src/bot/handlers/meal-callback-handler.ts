@@ -19,6 +19,10 @@ import {
   type MealDay,
 } from "@/bot/helpers/meal-metadata-keyboard.js";
 import {
+  handleStaleCallback,
+  removeCallbackKeyboard,
+} from "@/bot/helpers/stale-callback.js";
+import {
   clearSessionMode,
   getConversationState,
   getDraftMeal,
@@ -31,7 +35,6 @@ import {
   replyWithMealMetadata,
 } from "@/bot/helpers/process-food-input.js";
 import {
-  ACTION_UNAVAILABLE_MESSAGE,
   CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
   CORRECTION_PROMPT_MESSAGE,
   DRAFT_MEAL_CANCELLED_MESSAGE,
@@ -292,24 +295,25 @@ export const handleDraftMealCallback = async (
   const state = getConversationState(telegramUserIdText);
 
   if (state.flow !== "food_input" || state.step !== "review_draft") {
-    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+    await handleStaleCallback(ctx, telegramUserIdText);
     return;
   }
 
   const draftMeal = getDraftMeal(telegramUserIdText);
 
   if (!draftMeal) {
-    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+    await handleStaleCallback(ctx, telegramUserIdText);
     return;
   }
 
   if (draftMeal.id !== action.draftId) {
-    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+    await handleStaleCallback(ctx, telegramUserIdText);
     return;
   }
 
   if (isDraftMealExpired(draftMeal)) {
     clearSessionMode(telegramUserIdText);
+    await removeCallbackKeyboard(ctx);
     await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
     await ctx.reply(DRAFT_MEAL_EXPIRED_MESSAGE, {
       reply_markup: buildMainMenuKeyboard(),
@@ -319,7 +323,7 @@ export const handleDraftMealCallback = async (
 
   if (action.action === DRAFT_MEAL_CORRECT_ACTION) {
     if (draftMeal.data.correctionUsed) {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, telegramUserIdText);
       return;
     }
 
@@ -410,7 +414,7 @@ export const handleMealMetadataCallback = async (
       (action.kind === "mealType" && state.step !== "metadata_type") ||
       (action.kind === "mealDay" && state.step !== "metadata_day")
     ) {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, String(telegramUserId));
       return;
     }
 

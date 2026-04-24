@@ -21,6 +21,7 @@ import {
   sendAddEntryHelperMessage,
   storeCurrentMessageAsHelper,
 } from "@/bot/helpers/ready-message.js";
+import { handleStaleCallback } from "@/bot/helpers/stale-callback.js";
 import {
   clearSessionMode,
   getConversationState,
@@ -28,7 +29,6 @@ import {
   startTimezoneSession,
 } from "@/bot/helpers/session-state.js";
 import {
-  ACTION_UNAVAILABLE_MESSAGE,
   ADD_ENTRY_MESSAGE,
   DAILY_USAGE_LIMIT_REACHED_MESSAGE,
   FINISH_SESSION_MESSAGE,
@@ -403,7 +403,7 @@ export const handleMenuCallback = async (ctx: BotContext): Promise<void> => {
     const state = getConversationState(telegramUserIdText);
 
     if (state.flow !== "idle") {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, telegramUserIdText);
       return;
     }
 

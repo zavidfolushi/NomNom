@@ -3,15 +3,8 @@ import {
   handleProfileTextInput,
   promptTimezoneSelection,
 } from "@/bot/handlers/profile-onboarding-handler.js";
-import {
-  buildDraftMealFinalKeyboard,
-  buildDraftMealReviewKeyboard,
-} from "@/bot/helpers/draft-meal-keyboard.js";
-import {
-  buildMainMenuKeyboard,
-  buildNutritionActivityKeyboard,
-  buildNutritionGoalKeyboard,
-} from "@/bot/helpers/menu-keyboard.js";
+import { buildDraftMealFinalKeyboard } from "@/bot/helpers/draft-meal-keyboard.js";
+import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import {
   processFoodCorrectionInput,
   processFoodTextInput,
@@ -28,8 +21,6 @@ import {
   DRAFT_MEAL_EXPIRED_MESSAGE,
   INVALID_CORRECTION_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
-  NUTRITION_ACTIVITY_QUESTION,
-  NUTRITION_GOAL_QUESTION,
   TIMEZONE_REQUIRED_MESSAGE,
   USER_PROCESSING_FALLBACK_MESSAGE,
 } from "@/bot/messages.js";
@@ -65,17 +56,7 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
   const trimmedText = text.trim();
 
   if (state.flow === "nutrition_plan") {
-    await ctx.reply(
-      state.step === "activityLevel"
-        ? NUTRITION_ACTIVITY_QUESTION
-        : NUTRITION_GOAL_QUESTION,
-      {
-        reply_markup:
-          state.step === "activityLevel"
-            ? buildNutritionActivityKeyboard()
-            : buildNutritionGoalKeyboard(),
-      },
-    );
+    await ctx.reply(BUTTON_INPUT_REQUIRED_MESSAGE);
     return;
   }
 
@@ -131,15 +112,6 @@ export const handleText = async (ctx: BotContext): Promise<void> => {
   }
 
   if (state.flow === "food_input" && state.step !== "awaiting_food") {
-    if (state.step === "review_draft" && state.data.draftMeal) {
-      await ctx.reply(BUTTON_INPUT_REQUIRED_MESSAGE, {
-        reply_markup: state.data.draftMeal.data.correctionUsed
-          ? buildDraftMealFinalKeyboard(state.data.draftMeal.id)
-          : buildDraftMealReviewKeyboard(state.data.draftMeal.id),
-      });
-      return;
-    }
-
     await ctx.reply(BUTTON_INPUT_REQUIRED_MESSAGE);
     return;
   }

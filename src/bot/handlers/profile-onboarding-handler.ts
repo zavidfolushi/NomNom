@@ -17,6 +17,10 @@ import {
 } from "@/bot/helpers/menu-keyboard.js";
 import { processPendingFoodAction } from "@/bot/helpers/process-food-input.js";
 import {
+  handleStaleCallback,
+  removeCallbackKeyboard,
+} from "@/bot/helpers/stale-callback.js";
+import {
   clearPendingAction,
   clearSessionMode,
   getConversationState,
@@ -32,7 +36,6 @@ import {
   type ProfileDraft,
 } from "@/bot/helpers/session-state.js";
 import {
-  ACTION_UNAVAILABLE_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
   NUTRITION_ACTIVITY_QUESTION,
@@ -396,9 +399,7 @@ export const handleProfileTextInput = async (
   }
 
   if (session.step === "sex") {
-    await ctx.reply(PROFILE_INVALID_SEX_MESSAGE, {
-      reply_markup: buildProfileSexKeyboard(),
-    });
+    await ctx.reply(PROFILE_INVALID_SEX_MESSAGE);
     return;
   }
 
@@ -462,9 +463,7 @@ export const handleProfileTextInput = async (
     return;
   }
 
-  await ctx.reply(TIMEZONE_REGION_QUESTION, {
-    reply_markup: buildTimezoneRegionKeyboard(),
-  });
+  await ctx.reply(TIMEZONE_REGION_QUESTION);
 };
 
 export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
@@ -490,7 +489,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "skip") {
       if (state.flow !== "idle") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -505,7 +504,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "nutritionSkip") {
       if (state.flow !== "idle") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -519,7 +518,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "start") {
       if (state.flow !== "idle") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -531,7 +530,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "nutritionStart") {
       if (state.flow !== "idle") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -557,7 +556,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "nutritionActivity") {
       if (state.flow !== "nutrition_plan" || state.step !== "activityLevel") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -584,7 +583,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "nutritionGoal") {
       if (state.flow !== "nutrition_plan" || state.step !== "goal") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -596,13 +595,13 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     const session = getOnboardingSession(telegramUserIdText);
 
     if (!session) {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, telegramUserIdText);
       return;
     }
 
     if (action.kind === "timezoneRegion") {
       if (state.flow !== "onboarding" || state.step !== "timezoneRegion") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -620,7 +619,7 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
     if (action.kind === "timezone") {
       if (state.flow !== "onboarding" || state.step !== "timezone") {
-        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        await handleStaleCallback(ctx, telegramUserIdText);
         return;
       }
 
@@ -655,17 +654,18 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
         ...session.draft,
         timezone: action.timezone,
       });
+      await removeCallbackKeyboard(ctx);
       await ctx.answerCallbackQuery();
       return;
     }
 
     if (session.step !== "sex" || action.kind !== "sex") {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, telegramUserIdText);
       return;
     }
 
     if (state.flow !== "onboarding" || state.step !== "sex") {
-      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      await handleStaleCallback(ctx, telegramUserIdText);
       return;
     }
 
