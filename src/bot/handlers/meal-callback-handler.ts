@@ -20,8 +20,10 @@ import {
 } from "@/bot/helpers/meal-metadata-keyboard.js";
 import {
   clearSessionMode,
+  getConversationState,
   getDraftMeal,
   isDraftMealExpired,
+  setMealMetadataSession,
   setSessionMode,
 } from "@/bot/helpers/session-state.js";
 import {
@@ -29,6 +31,7 @@ import {
   replyWithMealMetadata,
 } from "@/bot/helpers/process-food-input.js";
 import {
+  ACTION_UNAVAILABLE_MESSAGE,
   CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
   CORRECTION_PROMPT_MESSAGE,
   DRAFT_MEAL_CANCELLED_MESSAGE,
@@ -63,20 +66,25 @@ type MealCallbackAction =
       day: MealDay;
     };
 
-const parseDraftMealAction = (data: string): DraftMealAction | null => {
-  const [prefix, value] = data.split(":");
+type DraftMealCallbackAction = {
+  action: DraftMealAction;
+  draftId: string;
+};
 
-  if (prefix !== DRAFT_MEAL_CALLBACK_PREFIX) {
+const parseDraftMealAction = (data: string): DraftMealCallbackAction | null => {
+  const [prefix, value, draftId] = data.split(":");
+
+  if (prefix !== DRAFT_MEAL_CALLBACK_PREFIX || !draftId) {
     return null;
   }
 
   switch (value) {
     case DRAFT_MEAL_CORRECT_ACTION:
-      return DRAFT_MEAL_CORRECT_ACTION;
+      return { action: DRAFT_MEAL_CORRECT_ACTION, draftId };
     case DRAFT_MEAL_CONFIRM_ACTION:
-      return DRAFT_MEAL_CONFIRM_ACTION;
+      return { action: DRAFT_MEAL_CONFIRM_ACTION, draftId };
     case DRAFT_MEAL_DELETE_ACTION:
-      return DRAFT_MEAL_DELETE_ACTION;
+      return { action: DRAFT_MEAL_DELETE_ACTION, draftId };
     default:
       return null;
   }
@@ -281,11 +289,22 @@ export const handleDraftMealCallback = async (
   }
 
   const telegramUserIdText = String(telegramUserId);
+  const state = getConversationState(telegramUserIdText);
+
+  if (state.flow !== "food_input" || state.step !== "review_draft") {
+    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
   const draftMeal = getDraftMeal(telegramUserIdText);
 
   if (!draftMeal) {
-    await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
-    await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+    return;
+  }
+
+  if (draftMeal.id !== action.draftId) {
+    await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
     return;
   }
 
@@ -298,10 +317,9 @@ export const handleDraftMealCallback = async (
     return;
   }
 
-  if (action === DRAFT_MEAL_CORRECT_ACTION) {
+  if (action.action === DRAFT_MEAL_CORRECT_ACTION) {
     if (draftMeal.data.correctionUsed) {
-      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
-      await returnToMenuAfterMissingDraft(ctx, telegramUserId);
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
       return;
     }
 
@@ -311,7 +329,7 @@ export const handleDraftMealCallback = async (
     if (!(await usageService.checkUsageAvailable(user, profile))) {
       await ctx.editMessageReplyMarkup();
       await ctx.reply(CORRECTION_USAGE_LIMIT_REACHED_MESSAGE, {
-        reply_markup: buildDraftMealFinalKeyboard(),
+        reply_markup: buildDraftMealFinalKeyboard(draftMeal.id),
       });
       await ctx.answerCallbackQuery();
       return;
@@ -324,7 +342,7 @@ export const handleDraftMealCallback = async (
     return;
   }
 
-  if (action === DRAFT_MEAL_DELETE_ACTION) {
+  if (action.action === DRAFT_MEAL_DELETE_ACTION) {
     clearSessionMode(telegramUserIdText);
     await ctx.editMessageReplyMarkup();
     await ctx.reply(DRAFT_MEAL_CANCELLED_MESSAGE, {
@@ -384,6 +402,18 @@ export const handleMealMetadataCallback = async (
   }
 
   try {
+    const state = getConversationState(String(telegramUserId));
+
+    if (
+      state.flow !== "food_input" ||
+      state.data.savedMealId !== action.mealId ||
+      (action.kind === "mealType" && state.step !== "metadata_type") ||
+      (action.kind === "mealDay" && state.step !== "metadata_day")
+    ) {
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
     const user = await getOrCreateUser(String(telegramUserId));
     const meal = await getMealById(action.mealId);
 
@@ -427,6 +457,10 @@ export const handleMealMetadataCallback = async (
       }
     } else {
       await updateMealMetadataKeyboard(ctx, updatedMeal);
+
+      if (updatedMeal.mealType) {
+        setMealMetadataSession(String(telegramUserId), updatedMeal.id, "metadata_day");
+      }
     }
 
     logger.info("Meal metadata updated", {

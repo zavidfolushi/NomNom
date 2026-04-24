@@ -19,6 +19,7 @@ import { processPendingFoodAction } from "@/bot/helpers/process-food-input.js";
 import {
   clearPendingAction,
   clearSessionMode,
+  getConversationState,
   getOnboardingSession,
   getNutritionPlanSession,
   getPendingAction,
@@ -31,6 +32,7 @@ import {
   type ProfileDraft,
 } from "@/bot/helpers/session-state.js";
 import {
+  ACTION_UNAVAILABLE_MESSAGE,
   MAIN_MENU_MESSAGE,
   MEAL_METADATA_UNAVAILABLE_MESSAGE,
   NUTRITION_ACTIVITY_QUESTION,
@@ -484,7 +486,14 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
   const telegramUserIdText = String(telegramUserId);
 
   try {
+    const state = getConversationState(telegramUserIdText);
+
     if (action.kind === "skip") {
+      if (state.flow !== "idle") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       clearSessionMode(telegramUserIdText);
       await ctx.editMessageText(PROFILE_ONBOARDING_SKIPPED_MESSAGE);
       await ctx.reply(MAIN_MENU_MESSAGE, {
@@ -495,6 +504,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "nutritionSkip") {
+      if (state.flow !== "idle") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       clearSessionMode(telegramUserIdText);
       await ctx.editMessageText(MAIN_MENU_MESSAGE, {
         reply_markup: buildMainMenuKeyboard(),
@@ -504,6 +518,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "start") {
+      if (state.flow !== "idle") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       startOnboardingSession(telegramUserIdText);
       await editToStepQuestion(ctx, "age");
       await ctx.answerCallbackQuery();
@@ -511,6 +530,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "nutritionStart") {
+      if (state.flow !== "idle") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       const user = await getOrCreateUser(telegramUserIdText);
       const profile = await getUserProfile(user.id);
 
@@ -532,6 +556,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "nutritionActivity") {
+      if (state.flow !== "nutrition_plan" || state.step !== "activityLevel") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       const session = getNutritionPlanSession(telegramUserIdText);
 
       if (!session) {
@@ -554,6 +583,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "nutritionGoal") {
+      if (state.flow !== "nutrition_plan" || state.step !== "goal") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       await completeNutritionPlanFlow(ctx, telegramUserIdText, action.goal);
       await ctx.answerCallbackQuery();
       return;
@@ -562,11 +596,16 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     const session = getOnboardingSession(telegramUserIdText);
 
     if (!session) {
-      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
       return;
     }
 
     if (action.kind === "timezoneRegion") {
+      if (state.flow !== "onboarding" || state.step !== "timezoneRegion") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       updateOnboardingSession(telegramUserIdText, {
         ...session,
         step: "timezone",
@@ -580,6 +619,11 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (action.kind === "timezone") {
+      if (state.flow !== "onboarding" || state.step !== "timezone") {
+        await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+        return;
+      }
+
       if (session.flow === "timezone") {
         const user = await getOrCreateUser(telegramUserIdText);
         await updateUserTimezone(user.id, action.timezone);
@@ -616,7 +660,12 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
     }
 
     if (session.step !== "sex" || action.kind !== "sex") {
-      await ctx.answerCallbackQuery(MEAL_METADATA_UNAVAILABLE_MESSAGE);
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
+    if (state.flow !== "onboarding" || state.step !== "sex") {
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
       return;
     }
 

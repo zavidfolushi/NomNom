@@ -190,6 +190,12 @@ export const MEAL_METADATA_SAVED_MESSAGE = "Збережено.";
 
 export const MEAL_METADATA_UNAVAILABLE_MESSAGE = "Не вийшло оновити.";
 
+export const ACTION_UNAVAILABLE_MESSAGE =
+  "Ця дія вже недоступна.";
+
+export const BUTTON_INPUT_REQUIRED_MESSAGE =
+  "Тисни кнопку, щоб продовжити.";
+
 export const buildTextReply = (text: string): string => {
   return [TEXT_RECEIVED_MESSAGE, "", `${TEXT_ECHO_PREFIX} ${text}`].join("\n");
 };

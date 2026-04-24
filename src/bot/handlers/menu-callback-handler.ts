@@ -23,10 +23,12 @@ import {
 } from "@/bot/helpers/ready-message.js";
 import {
   clearSessionMode,
+  getConversationState,
   setSessionMode,
   startTimezoneSession,
 } from "@/bot/helpers/session-state.js";
 import {
+  ACTION_UNAVAILABLE_MESSAGE,
   ADD_ENTRY_MESSAGE,
   DAILY_USAGE_LIMIT_REACHED_MESSAGE,
   FINISH_SESSION_MESSAGE,
@@ -398,6 +400,12 @@ export const handleMenuCallback = async (ctx: BotContext): Promise<void> => {
 
   try {
     const telegramUserIdText = String(telegramUserId);
+    const state = getConversationState(telegramUserIdText);
+
+    if (state.flow !== "idle") {
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      return;
+    }
 
     if (action.kind === "main") {
       await handleMainMenuAction(ctx, telegramUserIdText, action.action);

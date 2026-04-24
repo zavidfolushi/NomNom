@@ -1,8 +1,17 @@
+import { randomUUID } from "node:crypto";
+
 import type { ActivityLevel, NutritionGoal, Sex } from "@prisma/client";
 
 import type { FoodParseResult } from "@/modules/ai/food-parser.types.js";
 
-type SessionMode =
+export type ConversationFlow =
+  | "idle"
+  | "onboarding"
+  | "nutrition_plan"
+  | "food_input"
+  | "correction";
+
+export type SessionMode =
   | "idle"
   | "awaiting_food"
   | "awaiting_correction"
@@ -33,6 +42,7 @@ export type PendingFoodAction =
 
 export type DraftMeal =
   | {
+      id: string;
       type: "draft_meal";
       data: {
         kind: "text";
@@ -44,6 +54,7 @@ export type DraftMeal =
       };
     }
   | {
+      id: string;
       type: "draft_meal";
       data: {
         kind: "photo";
@@ -106,10 +117,11 @@ export type ProfileDraft = {
   timezone?: string;
 };
 
-type OnboardingSession = {
+export type OnboardingSession = {
   step: OnboardingStep;
   draft: ProfileDraft;
   flow: "profile" | "timezone";
+  pendingAction?: PendingFoodAction;
 };
 
 export type NutritionPlanStep = "activityLevel" | "goal";
@@ -119,49 +131,175 @@ export type NutritionPlanDraft = {
   goal?: NutritionGoal;
 };
 
-type NutritionPlanSession = {
+export type NutritionPlanSession = {
   step: NutritionPlanStep;
   draft: NutritionPlanDraft;
 };
 
-const sessionModeByTelegramUserId = new Map<string, SessionMode>();
-const onboardingSessionByTelegramUserId = new Map<string, OnboardingSession>();
-const nutritionPlanSessionByTelegramUserId = new Map<string, NutritionPlanSession>();
-const pendingActionByTelegramUserId = new Map<string, PendingFoodAction>();
-const draftMealByTelegramUserId = new Map<string, DraftMeal>();
+type IdleConversationState = {
+  flow: "idle";
+  step: null;
+  data: Record<string, never>;
+};
+
+type OnboardingConversationState = {
+  flow: "onboarding";
+  step: OnboardingStep;
+  data: OnboardingSession;
+};
+
+type NutritionPlanConversationState = {
+  flow: "nutrition_plan";
+  step: NutritionPlanStep;
+  data: NutritionPlanSession;
+};
+
+type FoodInputConversationState = {
+  flow: "food_input";
+  step: "awaiting_food" | "review_draft" | "metadata_type" | "metadata_day";
+  data: {
+    draftMeal?: DraftMeal;
+    savedMealId?: string;
+  };
+};
+
+type CorrectionConversationState = {
+  flow: "correction";
+  step: "correction_text";
+  data: {
+    draftMeal: DraftMeal;
+  };
+};
+
+export type ConversationState =
+  | IdleConversationState
+  | OnboardingConversationState
+  | NutritionPlanConversationState
+  | FoodInputConversationState
+  | CorrectionConversationState;
+
+const conversationStateByTelegramUserId = new Map<string, ConversationState>();
+
+const getIdleState = (): IdleConversationState => ({
+  flow: "idle",
+  step: null,
+  data: {},
+});
+
+export const getConversationState = (
+  telegramUserId: string,
+): ConversationState => {
+  return conversationStateByTelegramUserId.get(telegramUserId) ?? getIdleState();
+};
+
+const setConversationState = (
+  telegramUserId: string,
+  state: ConversationState,
+): void => {
+  conversationStateByTelegramUserId.set(telegramUserId, state);
+};
+
+const getPendingActionFromState = (
+  state: ConversationState,
+): PendingFoodAction | undefined => {
+  if (state.flow !== "onboarding") {
+    return undefined;
+  }
+
+  return state.data.pendingAction;
+};
 
 export const getSessionMode = (telegramUserId: string): SessionMode => {
-  return sessionModeByTelegramUserId.get(telegramUserId) ?? "idle";
+  const state = getConversationState(telegramUserId);
+
+  if (state.flow === "food_input") {
+    return state.step === "awaiting_food" ? "awaiting_food" : "idle";
+  }
+
+  if (state.flow === "correction") {
+    return "awaiting_correction";
+  }
+
+  return state.flow;
 };
 
 export const setSessionMode = (
   telegramUserId: string,
   mode: SessionMode,
 ): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, mode);
+  if (mode === "idle") {
+    clearSessionMode(telegramUserId);
+    return;
+  }
+
+  if (mode === "awaiting_food") {
+    setConversationState(telegramUserId, {
+      flow: "food_input",
+      step: "awaiting_food",
+      data: {},
+    });
+    return;
+  }
+
+  if (mode === "awaiting_correction") {
+    const draftMeal = getDraftMeal(telegramUserId);
+
+    if (!draftMeal) {
+      return;
+    }
+
+    setConversationState(telegramUserId, {
+      flow: "correction",
+      step: "correction_text",
+      data: {
+        draftMeal,
+      },
+    });
+    return;
+  }
+
+  if (mode === "onboarding") {
+    startOnboardingSession(telegramUserId);
+    return;
+  }
+
+  startNutritionPlanSession(telegramUserId);
 };
 
 export const getOnboardingSession = (
   telegramUserId: string,
 ): OnboardingSession | null => {
-  return onboardingSessionByTelegramUserId.get(telegramUserId) ?? null;
+  const state = getConversationState(telegramUserId);
+
+  return state.flow === "onboarding" ? state.data : null;
 };
 
 export const startOnboardingSession = (telegramUserId: string): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, "onboarding");
-  onboardingSessionByTelegramUserId.set(telegramUserId, {
+  setConversationState(telegramUserId, {
+    flow: "onboarding",
     step: "age",
-    draft: {},
-    flow: "profile",
+    data: {
+      step: "age",
+      draft: {},
+      flow: "profile",
+    },
   });
 };
 
 export const startTimezoneSession = (telegramUserId: string): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, "onboarding");
-  onboardingSessionByTelegramUserId.set(telegramUserId, {
+  const pendingAction = getPendingActionFromState(
+    getConversationState(telegramUserId),
+  );
+
+  setConversationState(telegramUserId, {
+    flow: "onboarding",
     step: "timezoneRegion",
-    draft: {},
-    flow: "timezone",
+    data: {
+      step: "timezoneRegion",
+      draft: {},
+      flow: "timezone",
+      ...(pendingAction ? { pendingAction } : {}),
+    },
   });
 };
 
@@ -169,21 +307,29 @@ export const updateOnboardingSession = (
   telegramUserId: string,
   session: OnboardingSession,
 ): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, "onboarding");
-  onboardingSessionByTelegramUserId.set(telegramUserId, session);
+  setConversationState(telegramUserId, {
+    flow: "onboarding",
+    step: session.step,
+    data: session,
+  });
 };
 
 export const getNutritionPlanSession = (
   telegramUserId: string,
 ): NutritionPlanSession | null => {
-  return nutritionPlanSessionByTelegramUserId.get(telegramUserId) ?? null;
+  const state = getConversationState(telegramUserId);
+
+  return state.flow === "nutrition_plan" ? state.data : null;
 };
 
 export const startNutritionPlanSession = (telegramUserId: string): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, "nutrition_plan");
-  nutritionPlanSessionByTelegramUserId.set(telegramUserId, {
+  setConversationState(telegramUserId, {
+    flow: "nutrition_plan",
     step: "activityLevel",
-    draft: {},
+    data: {
+      step: "activityLevel",
+      draft: {},
+    },
   });
 };
 
@@ -191,8 +337,11 @@ export const updateNutritionPlanSession = (
   telegramUserId: string,
   session: NutritionPlanSession,
 ): void => {
-  sessionModeByTelegramUserId.set(telegramUserId, "nutrition_plan");
-  nutritionPlanSessionByTelegramUserId.set(telegramUserId, session);
+  setConversationState(telegramUserId, {
+    flow: "nutrition_plan",
+    step: session.step,
+    data: session,
+  });
 };
 
 export const setPendingAction = (
@@ -212,14 +361,31 @@ export const setPendingAction = (
           createdAt,
           payload: action.payload,
         };
+  const state = getConversationState(telegramUserId);
 
-  pendingActionByTelegramUserId.set(telegramUserId, actionWithTtl);
+  if (state.flow === "onboarding") {
+    updateOnboardingSession(telegramUserId, {
+      ...state.data,
+      pendingAction: actionWithTtl,
+    });
+  } else {
+    setConversationState(telegramUserId, {
+      flow: "onboarding",
+      step: "timezoneRegion",
+      data: {
+        step: "timezoneRegion",
+        draft: {},
+        flow: "timezone",
+        pendingAction: actionWithTtl,
+      },
+    });
+  }
 
   setTimeout(() => {
-    const pendingAction = pendingActionByTelegramUserId.get(telegramUserId);
+    const pendingAction = getPendingAction(telegramUserId);
 
     if (pendingAction?.createdAt === actionWithTtl.createdAt) {
-      pendingActionByTelegramUserId.delete(telegramUserId);
+      clearPendingAction(telegramUserId);
     }
   }, PENDING_ACTION_TTL_MS);
 };
@@ -227,14 +393,15 @@ export const setPendingAction = (
 export const getPendingAction = (
   telegramUserId: string,
 ): PendingFoodAction | null => {
-  const pendingAction = pendingActionByTelegramUserId.get(telegramUserId);
+  const state = getConversationState(telegramUserId);
+  const pendingAction = getPendingActionFromState(state);
 
   if (!pendingAction) {
     return null;
   }
 
   if (Date.now() - pendingAction.createdAt > PENDING_ACTION_TTL_MS) {
-    pendingActionByTelegramUserId.delete(telegramUserId);
+    clearPendingAction(telegramUserId);
     return null;
   }
 
@@ -242,7 +409,14 @@ export const getPendingAction = (
 };
 
 export const clearPendingAction = (telegramUserId: string): void => {
-  pendingActionByTelegramUserId.delete(telegramUserId);
+  const state = getConversationState(telegramUserId);
+
+  if (state.flow !== "onboarding") {
+    return;
+  }
+
+  const { pendingAction: _pendingAction, ...session } = state.data;
+  updateOnboardingSession(telegramUserId, session);
 };
 
 export const setDraftMeal = (
@@ -252,6 +426,7 @@ export const setDraftMeal = (
   const draftMeal: DraftMeal =
     draftMealInput.kind === "text"
       ? {
+          id: randomUUID(),
           type: "draft_meal",
           data: {
             ...draftMealInput,
@@ -259,6 +434,7 @@ export const setDraftMeal = (
           },
         }
       : {
+          id: randomUUID(),
           type: "draft_meal",
           data: {
             ...draftMealInput,
@@ -266,16 +442,51 @@ export const setDraftMeal = (
           },
         };
 
-  draftMealByTelegramUserId.set(telegramUserId, draftMeal);
+  setConversationState(telegramUserId, {
+    flow: "food_input",
+    step: "review_draft",
+    data: {
+      draftMeal,
+    },
+  });
   return draftMeal;
 };
 
 export const getDraftMeal = (telegramUserId: string): DraftMeal | null => {
-  return draftMealByTelegramUserId.get(telegramUserId) ?? null;
+  const state = getConversationState(telegramUserId);
+
+  if (state.flow === "food_input" || state.flow === "correction") {
+    return state.data.draftMeal ?? null;
+  }
+
+  return null;
 };
 
 export const clearDraftMeal = (telegramUserId: string): void => {
-  draftMealByTelegramUserId.delete(telegramUserId);
+  const state = getConversationState(telegramUserId);
+
+  if (state.flow !== "food_input" && state.flow !== "correction") {
+    return;
+  }
+
+  clearSessionMode(telegramUserId);
+};
+
+export const setMealMetadataSession = (
+  telegramUserId: string,
+  mealId: string,
+  step: Extract<FoodInputConversationState["step"], "metadata_type" | "metadata_day">,
+): void => {
+  const draftMeal = getDraftMeal(telegramUserId) ?? undefined;
+
+  setConversationState(telegramUserId, {
+    flow: "food_input",
+    step,
+    data: {
+      ...(draftMeal ? { draftMeal } : {}),
+      savedMealId: mealId,
+    },
+  });
 };
 
 export const isDraftMealExpired = (
@@ -286,21 +497,16 @@ export const isDraftMealExpired = (
 };
 
 export const clearExpiredDraftMeal = (telegramUserId: string): boolean => {
-  const draftMeal = draftMealByTelegramUserId.get(telegramUserId);
+  const draftMeal = getDraftMeal(telegramUserId);
 
   if (!draftMeal || !isDraftMealExpired(draftMeal)) {
     return false;
   }
 
-  sessionModeByTelegramUserId.delete(telegramUserId);
-  draftMealByTelegramUserId.delete(telegramUserId);
+  clearSessionMode(telegramUserId);
   return true;
 };
 
 export const clearSessionMode = (telegramUserId: string): void => {
-  sessionModeByTelegramUserId.delete(telegramUserId);
-  onboardingSessionByTelegramUserId.delete(telegramUserId);
-  nutritionPlanSessionByTelegramUserId.delete(telegramUserId);
-  pendingActionByTelegramUserId.delete(telegramUserId);
-  draftMealByTelegramUserId.delete(telegramUserId);
+  conversationStateByTelegramUserId.set(telegramUserId, getIdleState());
 };

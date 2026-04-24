@@ -3,10 +3,11 @@ import { promptTimezoneSelection } from "@/bot/handlers/profile-onboarding-handl
 import { buildMainMenuKeyboard } from "@/bot/helpers/menu-keyboard.js";
 import { processFoodPhotoInput } from "@/bot/helpers/process-food-input.js";
 import {
-  getSessionMode,
+  getConversationState,
   setPendingAction,
 } from "@/bot/helpers/session-state.js";
 import {
+  BUTTON_INPUT_REQUIRED_MESSAGE,
   IDLE_INPUT_MESSAGE,
   INVALID_FOOD_INPUT_MESSAGE,
   MULTI_PHOTO_UNSUPPORTED_MESSAGE,
@@ -76,8 +77,14 @@ export const handlePhoto = async (ctx: BotContext): Promise<void> => {
   }
 
   const telegramUserIdText = String(telegramUserId);
+  const state = getConversationState(telegramUserIdText);
 
-  if (getSessionMode(telegramUserIdText) !== "awaiting_food") {
+  if (state.flow !== "food_input" || state.step !== "awaiting_food") {
+    if (state.flow !== "idle") {
+      await ctx.reply(BUTTON_INPUT_REQUIRED_MESSAGE);
+      return;
+    }
+
     await ctx.reply(IDLE_INPUT_MESSAGE, {
       reply_markup: buildMainMenuKeyboard(),
     });

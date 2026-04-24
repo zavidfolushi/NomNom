@@ -13,6 +13,7 @@ import {
   clearExpiredDraftMeal,
   clearSessionMode,
   getDraftMeal,
+  setMealMetadataSession,
   type PendingFoodAction,
   setDraftMeal,
 } from "@/bot/helpers/session-state.js";
@@ -105,22 +106,24 @@ const ensureUsageAllowed = async (
 const replyWithDraftReview = async (
   ctx: BotContext,
   parsedFood: FoodParseResult,
+  draftId: string,
 ): Promise<void> => {
   await ctx.reply(formatFoodParseResult(parsedFood), {
-    reply_markup: buildDraftMealReviewKeyboard(),
+    reply_markup: buildDraftMealReviewKeyboard(draftId),
   });
 };
 
 const replyWithDraftFinalReview = async (
   ctx: BotContext,
   parsedFood: FoodParseResult,
+  draftId: string,
 ): Promise<void> => {
   await ctx.reply([
     CORRECTION_APPLIED_MESSAGE,
     "",
     formatFoodParseResult(parsedFood),
   ].join("\n"), {
-    reply_markup: buildDraftMealFinalKeyboard(),
+    reply_markup: buildDraftMealFinalKeyboard(draftId),
   });
 };
 
@@ -189,7 +192,7 @@ export const processFoodTextInput = async (
       wasSuccessful: true,
     });
 
-    setDraftMeal(telegramUserIdText, {
+    const draftMeal = setDraftMeal(telegramUserIdText, {
       kind: "text",
       text: trimmedText,
       parsed: parsedFood,
@@ -197,7 +200,7 @@ export const processFoodTextInput = async (
     });
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
-    await replyWithDraftReview(ctx, parsedFood);
+    await replyWithDraftReview(ctx, parsedFood, draftMeal.id);
   } catch (error: unknown) {
     logger.error("AI text parsing failed", {
       event: "ai.text.parsing.failed",
@@ -272,7 +275,7 @@ export const processFoodPhotoInput = async (
       wasSuccessful: true,
     });
 
-    setDraftMeal(
+    const draftMeal = setDraftMeal(
       telegramUserIdText,
       trimmedCaption
         ? {
@@ -291,7 +294,7 @@ export const processFoodPhotoInput = async (
     );
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
-    await replyWithDraftReview(ctx, parsedFood);
+    await replyWithDraftReview(ctx, parsedFood, draftMeal.id);
   } catch (error: unknown) {
     logger.error("Photo processing failed", {
       event: "photo.processing.failed",
@@ -376,7 +379,7 @@ export const processFoodCorrectionInput = async (
       async () => {
         clearSessionMode(telegramUserIdText);
         await ctx.reply(CORRECTION_USAGE_LIMIT_REACHED_MESSAGE, {
-          reply_markup: buildDraftMealFinalKeyboard(),
+          reply_markup: buildDraftMealFinalKeyboard(draftMeal.id),
         });
       },
     ))
@@ -413,7 +416,7 @@ export const processFoodCorrectionInput = async (
       wasSuccessful: true,
     });
 
-    setDraftMeal(
+    const correctedDraftMeal = setDraftMeal(
       telegramUserIdText,
       draftMeal.data.kind === "text"
         ? {
@@ -442,7 +445,7 @@ export const processFoodCorrectionInput = async (
     );
 
     await deleteLoadingMessage(ctx, loadingMessage.chat.id, loadingMessage.message_id);
-    await replyWithDraftFinalReview(ctx, parsedFood);
+    await replyWithDraftFinalReview(ctx, parsedFood, correctedDraftMeal.id);
     return "completed";
   } catch (error: unknown) {
     logger.error("AI correction parsing failed", {
@@ -496,7 +499,11 @@ export const confirmDraftMeal = async (
     draftMeal.data.parsed,
   );
 
-  clearSessionMode(telegramUserIdText);
+  setMealMetadataSession(
+    telegramUserIdText,
+    completedMeal.id,
+    completedMeal.mealType ? "metadata_day" : "metadata_type",
+  );
 
   logger.info("Meal saved", {
     event: "meal.saved",
