@@ -13,6 +13,7 @@ import {
   parseNutritionActivityLevel,
   parseNutritionGoal,
   PROFILE_CALLBACK_PREFIX,
+  TIMEZONE_BACK_ACTION,
   type ProfileAction,
 } from "@/bot/helpers/menu-keyboard.js";
 import { processPendingFoodAction } from "@/bot/helpers/process-food-input.js";
@@ -91,6 +92,9 @@ type ProfileCallbackAction =
       timezone: string;
     }
   | {
+      kind: "timezoneBack";
+    }
+  | {
       kind: "nutritionStart";
     }
   | {
@@ -120,6 +124,7 @@ const parseProfileAction = (value: string): ProfileAction | null => {
     case "NUTRITION_GOAL_MAINTENANCE":
     case "NUTRITION_GOAL_WEIGHT_LOSS":
     case "NUTRITION_GOAL_MUSCLE_GAIN":
+    case "TIMEZONE_BACK":
       return value;
     default:
       return null;
@@ -148,6 +153,10 @@ const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null 
     }
   }
 
+  if (value === TIMEZONE_BACK_ACTION) {
+    return { kind: "timezoneBack" };
+  }
+
   if (value.startsWith("TIMEZONE_")) {
     const timezone = value.replace("TIMEZONE_", "");
 
@@ -174,6 +183,10 @@ const parseProfileCallbackAction = (data: string): ProfileCallbackAction | null 
 
   if (action === "NUTRITION_SKIP") {
     return { kind: "nutritionSkip" };
+  }
+
+  if (action === TIMEZONE_BACK_ACTION) {
+    return { kind: "timezoneBack" };
   }
 
   const activityLevel = parseNutritionActivityLevel(action);
@@ -612,6 +625,24 @@ export const handleProfileCallback = async (ctx: BotContext): Promise<void> => {
 
       await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
         reply_markup: buildTimezoneKeyboard(action.region),
+      });
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    if (action.kind === "timezoneBack") {
+      if (state.flow !== "onboarding" || state.step !== "timezone") {
+        await handleStaleCallback(ctx, telegramUserIdText);
+        return;
+      }
+
+      updateOnboardingSession(telegramUserIdText, {
+        ...session,
+        step: "timezoneRegion",
+      });
+
+      await ctx.editMessageText(TIMEZONE_REGION_QUESTION, {
+        reply_markup: buildTimezoneRegionKeyboard(),
       });
       await ctx.answerCallbackQuery();
       return;

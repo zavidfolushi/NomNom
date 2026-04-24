@@ -34,7 +34,10 @@ export type ProfileAction =
   | "NUTRITION_ACTIVITY_HIGH"
   | "NUTRITION_GOAL_MAINTENANCE"
   | "NUTRITION_GOAL_WEIGHT_LOSS"
-  | "NUTRITION_GOAL_MUSCLE_GAIN";
+  | "NUTRITION_GOAL_MUSCLE_GAIN"
+  | "TIMEZONE_BACK";
+
+export const TIMEZONE_BACK_ACTION = "TIMEZONE_BACK";
 
 export type SettingsAction =
   | "MEALS"
@@ -219,7 +222,7 @@ export const buildTimezoneKeyboard = (region: TimezoneRegion): InlineKeyboard =>
     keyboard.text(option.label, buildTimezoneCallbackData(option.timezone)).row();
   }
 
-  return keyboard;
+  return keyboard.text("⬅️ Назад", buildProfileCallbackData(TIMEZONE_BACK_ACTION));
 };
 
 export const buildProfileScreenKeyboard = (
