@@ -7,7 +7,10 @@ import {
   buildDraftMealReviewKeyboard,
 } from "@/bot/helpers/draft-meal-keyboard.js";
 import { getTelegramFileUrl } from "@/bot/helpers/get-telegram-file-url.js";
-import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
+import {
+  buildMealMetadataKeyboard,
+  getMealMetadataPromptMessage,
+} from "@/bot/helpers/meal-metadata-keyboard.js";
 import { deleteStoredHelperMessage } from "@/bot/helpers/ready-message.js";
 import {
   clearExpiredDraftMeal,
@@ -526,7 +529,7 @@ export const replyWithMealMetadata = async (
   meal: Meal,
 ): Promise<void> => {
   const keyboard = buildMealMetadataKeyboard(meal);
-  const replyText = formatFoodParseResult(parsedFood);
+  const replyText = getMealMetadataPromptMessage(meal);
 
   if (keyboard) {
     await ctx.reply(replyText, {

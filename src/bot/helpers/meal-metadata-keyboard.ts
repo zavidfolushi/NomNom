@@ -50,3 +50,17 @@ export const buildMealMetadataKeyboard = (
 
   return undefined;
 };
+
+export const getMealMetadataPromptMessage = (
+  meal: MealMetadataKeyboardState,
+): string => {
+  if (meal.mealType === null) {
+    return "Обери прийом їжі 👇";
+  }
+
+  if (!meal.consumedDayConfirmed) {
+    return "Коли це було? 👇";
+  }
+
+  return "Збережено.";
+};

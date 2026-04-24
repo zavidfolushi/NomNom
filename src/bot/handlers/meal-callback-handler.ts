@@ -35,6 +35,7 @@ import {
   replyWithMealMetadata,
 } from "@/bot/helpers/process-food-input.js";
 import {
+  ACTION_UNAVAILABLE_MESSAGE,
   CORRECTION_USAGE_LIMIT_REACHED_MESSAGE,
   CORRECTION_PROMPT_MESSAGE,
   DRAFT_MEAL_CANCELLED_MESSAGE,
@@ -307,6 +308,12 @@ export const handleDraftMealCallback = async (
   }
 
   if (draftMeal.id !== action.draftId) {
+    if (draftMeal.data.correctionUsed) {
+      await removeCallbackKeyboard(ctx);
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
     await handleStaleCallback(ctx, telegramUserIdText);
     return;
   }
@@ -323,7 +330,8 @@ export const handleDraftMealCallback = async (
 
   if (action.action === DRAFT_MEAL_CORRECT_ACTION) {
     if (draftMeal.data.correctionUsed) {
-      await handleStaleCallback(ctx, telegramUserIdText);
+      await removeCallbackKeyboard(ctx);
+      await ctx.answerCallbackQuery(ACTION_UNAVAILABLE_MESSAGE);
       return;
     }
 

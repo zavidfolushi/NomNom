@@ -3,7 +3,10 @@ import {
   buildDraftMealFinalKeyboard,
   buildDraftMealReviewKeyboard,
 } from "@/bot/helpers/draft-meal-keyboard.js";
-import { buildMealMetadataKeyboard } from "@/bot/helpers/meal-metadata-keyboard.js";
+import {
+  buildMealMetadataKeyboard,
+  getMealMetadataPromptMessage,
+} from "@/bot/helpers/meal-metadata-keyboard.js";
 import {
   buildMainMenuKeyboard,
   buildNutritionActivityKeyboard,
@@ -98,10 +101,16 @@ const replyWithFoodInputStep = async (
 
   if (state.data.savedMealId) {
     const meal = await getMealById(state.data.savedMealId);
-    const keyboard = meal ? buildMealMetadataKeyboard(meal) : undefined;
 
-    if (keyboard && state.data.draftMeal) {
-      await ctx.reply(formatFoodParseResult(state.data.draftMeal.data.parsed), {
+    if (meal) {
+      const keyboard = buildMealMetadataKeyboard(meal);
+
+      if (!keyboard) {
+        await ctx.reply(BUTTON_INPUT_REQUIRED_MESSAGE);
+        return;
+      }
+
+      await ctx.reply(getMealMetadataPromptMessage(meal), {
         reply_markup: keyboard,
       });
       return;
