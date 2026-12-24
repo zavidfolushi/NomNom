@@ -75,6 +75,24 @@ Send `/start`, choose your time zone and open **Записати їжу**. Confi
 
 ## Deployment
 
-Run `pnpm build` to compile TypeScript and resolve import aliases, then `pnpm start` to run `dist/index.js`.
+**Automatic deployment is disabled.** Run [Release preview](.github/workflows/release-preview.yml) manually from GitHub Actions to validate the Prisma schema, build the bot and check that Node.js can load the compiled modules. The preview uses a placeholder database URL and runs entirely on the GitHub runner.
 
-A push to `master` triggers the [GitHub Actions workflow](.github/workflows/deploy.yml). It connects to the server over SSH, pulls the latest code, installs dependencies from the lockfile, generates Prisma Client, applies migrations, builds the bot and restarts it with PM2.
+### Example server rollout
+
+On a server with PM2 and a configured `.env`, check out the reviewed revision in the application directory. Run the following commands in Bash to build the release before applying migrations and restarting the bot.
+
+```bash
+set -e
+pnpm install --frozen-lockfile
+pnpm prisma:generate
+pnpm build
+pnpm prisma:deploy
+
+if pm2 describe nomnom >/dev/null 2>&1; then
+  pm2 restart nomnom --update-env
+else
+  pm2 start dist/index.js --name nomnom
+fi
+pm2 save
+pm2 status nomnom
+```

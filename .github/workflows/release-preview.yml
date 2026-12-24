@@ -1,0 +1,50 @@
+name: Release preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Prisma loads the datasource URL during generation and validation.
+      DATABASE_URL: postgresql://localhost:5432/nomnom_preview
+
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm from package.json
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the schema and generate Prisma Client
+        run: |
+          pnpm exec prisma validate
+          pnpm prisma:generate
+
+      - name: Build the bot
+        run: pnpm build
+
+      - name: Check the compiled bot imports
+        run: node --input-type=module -e "await import('./dist/bot/create-bot.js')"
+
+      - name: Summarize the release
+        run: |
+          echo "### Release preview for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Schema validated, Prisma Client generated and bot imports verified." >> "$GITHUB_STEP_SUMMARY"
+          echo "To deploy, follow the server steps in README.md." >> "$GITHUB_STEP_SUMMARY"
